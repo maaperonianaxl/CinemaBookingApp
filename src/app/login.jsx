@@ -1,8 +1,8 @@
 
+import { useRouter } from 'expo-router';
+import { Eye, EyeOff } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Eye, EyeOff } from 'lucide-react-native';
-import { useRouter } from 'expo-router';
 import AnimatedBackground from '../components/Animatedbackground';
 import CustomButton from '../components/CustomButton';
 import InputField from '../components/InputField';
@@ -37,7 +37,17 @@ export default function Login() {
     const result = await login(email, password);
     setLoading(false);
 
-    if (!result.ok) Alert.alert('Login Failed', result.error);
+    if (!result.ok) {
+  Alert.alert('Login Failed', result.error);
+  return;
+    }
+
+    // Redirect based on account type
+    if (result.isStaff) {
+      router.replace('/staff');
+    } else {
+      router.replace('/movies');
+    }
   };
 
   return (

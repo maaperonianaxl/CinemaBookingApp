@@ -57,7 +57,11 @@ export function AuthProvider({ children }) {
 
     setBookings(b.data.map(toBooking));
     setTickets(t.data.map(toTicket));
-    setUser(toUser(profile.data, staff.data)); // set last, so screens open with their data ready
+
+    const appUser = toUser(profile.data, staff.data);
+    setUser(appUser);
+
+    return appUser;
   };
 
   // Restore the saved session when the app starts
@@ -89,9 +93,13 @@ export function AuthProvider({ children }) {
   const login = async (email, password) => {
     const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
     if (error) return { ok: false, error: friendly(error) };
-    try {
-      await loadUserData(data.user.id);
-      return { ok: true };
+      try {
+      const loggedInUser = await loadUserData(data.user.id);
+
+      return {
+        ok: true,
+        isStaff: loggedInUser.isStaff,
+      };
     } catch (e) {
       await supabase.auth.signOut().catch(() => {});
       return { ok: false, error: friendly(e) };
@@ -133,10 +141,17 @@ export function AuthProvider({ children }) {
 
   // ---------- Profile ----------
   // changes: { name } and/or { avatar }
-  const updateProfile = async (changes) => {
-    const { data, error } = await supabase.from('profiles').update(changes).eq('id', user.id).select().single();
+    const updateProfile = async (changes) => {
+    const { data, error } = await supabase
+      .from('profiles')
+      .update(changes)
+      .eq('id', user.id)
+      .select()
+      .single();
+
     if (error) return { ok: false, error: friendly(error) };
-    setUser(toUser(data));
+
+    setUser(toUser(data, user.isStaff));
     return { ok: true };
   };
 
