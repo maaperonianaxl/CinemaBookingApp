@@ -11,7 +11,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { movies } from '../../data/movies';
 import { MAX_SEATS, seatRows, seatsPerRow } from '../../data/showtimes';
-import { formatDate } from '../utils/dates';
+import { formatDate } from '../../utils/dates';
 import { fetchMovieDetails } from '../../services/tmdb';
 
 const GAP = 6;

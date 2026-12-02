@@ -33,6 +33,11 @@ function Navigator() {
           <Stack.Screen name="settings" />
         </Stack.Protected>
 
+        <Stack.Protected guard={!!user?.isStaff}>
+          <Stack.Screen name="staff/index" />
+          <Stack.Screen name="staff/reports" />
+        </Stack.Protected>
+
         {/* Signed-out screens */}
         <Stack.Protected guard={!user}>
           <Stack.Screen name="index" />

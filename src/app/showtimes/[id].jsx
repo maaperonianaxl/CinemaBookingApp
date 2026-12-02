@@ -10,7 +10,7 @@ import CustomButton from '../../components/CustomButton';
 import { useTheme } from '../../context/ThemeContext';
 import { movies } from '../../data/movies';
 import { showtimes } from '../../data/showtimes';
-import { getShowDates } from '../utils/dates';
+import { getShowDates } from '../../utils/dates';
 import { fetchMovieDetails, getMoviePoster } from '../../services/tmdb';
 
 export default function Showtimes() {

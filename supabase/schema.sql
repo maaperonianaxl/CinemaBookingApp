@@ -42,6 +42,37 @@ create table if not exists public.tickets (
 );
 create index if not exists tickets_user_idx on public.tickets (user_id);
 
+-- ---------- Staff membership is managed only by a trusted administrator ----------
+create schema if not exists private;
+
+create table if not exists private.staff_users (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
+alter table private.staff_users enable row level security;
+revoke all on schema private from public, anon, authenticated;
+revoke all on table private.staff_users from public, anon, authenticated;
+grant usage on schema private to service_role;
+grant all on table private.staff_users to service_role;
+
+create or replace function public.is_staff()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from private.staff_users
+    where user_id = auth.uid()
+  );
+$$;
+
+revoke all on function public.is_staff() from public, anon;
+grant execute on function public.is_staff() to authenticated;
+
 -- ---------- Create a profile automatically when someone signs up ----------
 create or replace function public.handle_new_user()
 returns trigger
@@ -70,15 +101,17 @@ drop policy if exists "profiles: read own"   on public.profiles;
 drop policy if exists "profiles: update own" on public.profiles;
 drop policy if exists "bookings: read own"   on public.bookings;
 drop policy if exists "tickets: read own"    on public.tickets;
+drop policy if exists "bookings: read own or staff" on public.bookings;
+drop policy if exists "tickets: read own or staff" on public.tickets;
 
 create policy "profiles: read own" on public.profiles
   for select to authenticated using (auth.uid() = id);
 create policy "profiles: update own" on public.profiles
   for update to authenticated using (auth.uid() = id) with check (auth.uid() = id);
-create policy "bookings: read own" on public.bookings
-  for select to authenticated using (auth.uid() = user_id);
-create policy "tickets: read own" on public.tickets
-  for select to authenticated using (auth.uid() = user_id);
+create policy "bookings: read own or staff" on public.bookings
+  for select to authenticated using (auth.uid() = user_id or public.is_staff());
+create policy "tickets: read own or staff" on public.tickets
+  for select to authenticated using (auth.uid() = user_id or public.is_staff());
 -- No insert/delete policies on purpose: bookings are created and cancelled
 -- only through the functions below.
 

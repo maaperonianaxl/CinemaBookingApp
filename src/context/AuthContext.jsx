@@ -1,13 +1,22 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import { supabase } from '../app/lib/supabase';
+import { supabase } from '../lib/supabase';
 
 const AuthContext = createContext(null);
 export const useAuth = () => useContext(AuthContext);
 
 // ---- database rows -> app objects ----
-const toUser = (r) => ({ id: r.id, name: r.name, email: r.email, avatar: r.avatar, memberSince: r.member_since });
-const toBooking = (r) => ({ id: r.id, movieId: r.movie_id, date: r.show_date, time: r.show_time, seats: r.seats, status: r.status });
-const toTicket = (r) => ({ id: r.id, bookingId: r.booking_id, movieId: r.movie_id, seat: r.seat, code: r.code });
+const toUser = (r, isStaff) => ({ id: r.id, name: r.name, email: r.email, avatar: r.avatar, memberSince: r.member_since, isStaff });
+const toBooking = (r) => ({ id: r.id, userId: r.user_id, movieId: r.movie_id, date: r.show_date, time: r.show_time, seats: r.seats, status: r.status });
+const toTicket = (r) => ({
+  id: r.id,
+  userId: r.user_id,
+  bookingId: r.booking_id,
+  movieId: r.movie_id,
+  date: r.show_date,
+  time: r.show_time,
+  seat: r.seat,
+  code: r.code,
+});
 
 // ---- readable error messages ----
 const friendly = (error) => {
@@ -33,20 +42,22 @@ export function AuthProvider({ children }) {
     setTickets([]);
   };
 
-  // Loads the profile, bookings and tickets of a signed-in user (RLS limits rows to their own)
+  // RLS returns personal records for customers and all records for staff.
   const loadUserData = async (authId) => {
-    const [profile, b, t] = await Promise.all([
+    const [profile, b, t, staff] = await Promise.all([
       supabase.from('profiles').select('*').eq('id', authId).single(),
       supabase.from('bookings').select('*').order('created_at', { ascending: false }),
       supabase.from('tickets').select('*').order('created_at', { ascending: false }),
+      supabase.rpc('is_staff'),
     ]);
     if (profile.error) throw profile.error;
     if (b.error) throw b.error;
     if (t.error) throw t.error;
+    if (staff.error) throw staff.error;
 
     setBookings(b.data.map(toBooking));
     setTickets(t.data.map(toTicket));
-    setUser(toUser(profile.data)); // set last, so screens open with their data ready
+    setUser(toUser(profile.data, staff.data)); // set last, so screens open with their data ready
   };
 
   // Restore the saved session when the app starts
@@ -175,8 +186,10 @@ export function AuthProvider({ children }) {
       value={{
         user,
         loading,
-        myBookings: bookings,
-        myTickets: tickets,
+        myBookings: bookings.filter((booking) => booking.userId === user?.id),
+        myTickets: tickets.filter((ticket) => ticket.userId === user?.id),
+        staffBookings: user?.isStaff ? bookings : [],
+        staffTickets: user?.isStaff ? tickets : [],
         login,
         logout,
         startSignup,

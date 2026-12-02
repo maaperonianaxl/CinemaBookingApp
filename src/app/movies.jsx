@@ -9,7 +9,7 @@ import { User, ChevronDown, Check } from 'lucide-react-native';
 
 import MovieCard from '../components/MovieCard';
 import TMDBMovieCard from '../components/TMDBMovieCard';
-import { fetchMovieCategories } from '../services/tmdb';
+import { fetchMovieCategories, hasTMDBAccessToken } from '../services/tmdb';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { movies } from '../data/movies';
@@ -77,6 +77,15 @@ export default function Movies() {
 
     const loadMovies = async () => {
       const id = ++requestId;
+
+      if (!hasTMDBAccessToken) {
+        setApiError(
+          'Live movie listings need a TMDB API Read Access Token. Add EXPO_PUBLIC_TMDB_ACCESS_TOKEN to .env and restart Expo.'
+        );
+        setLoadingMovies(false);
+        return;
+      }
+
       setLoadingMovies(true);
       setApiError(null);
 

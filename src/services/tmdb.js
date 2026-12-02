@@ -1,7 +1,8 @@
 
 const BASE = 'https://api.themoviedb.org/3';
 const IMAGE = 'https://image.tmdb.org/t/p/w500';
-const TOKEN = process.env.EXPO_PUBLIC_TMDB_ACCESS_TOKEN;
+const TOKEN = process.env.EXPO_PUBLIC_TMDB_ACCESS_TOKEN?.trim();
+export const hasTMDBAccessToken = Boolean(TOKEN);
 
 const REGION = 'PH';
 const PAGES = [1, 2];
@@ -14,7 +15,11 @@ let cacheTime = 0;
 let pendingRequest = null;
 
 async function request(endpoint) {
-  if (!TOKEN) throw new Error('TMDB access token is missing.');
+  if (!TOKEN) {
+    throw new Error(
+      'TMDB access token is missing. Add EXPO_PUBLIC_TMDB_ACCESS_TOKEN to .env and restart Expo.'
+    );
+  }
 
   const response = await fetch(`${BASE}${endpoint}`, {
     headers: {

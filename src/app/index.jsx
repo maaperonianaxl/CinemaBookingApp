@@ -1,7 +1,7 @@
+import { useRouter } from 'expo-router';
 import { useMemo } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
-import AnimatedBackground from '../components/AnimatedBackground';
+import AnimatedBackground from '../components/Animatedbackground';
 import { useTheme } from '../context/ThemeContext';
 
 export default function GetStarted() {

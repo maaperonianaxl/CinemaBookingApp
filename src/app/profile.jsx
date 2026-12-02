@@ -14,7 +14,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { movies } from '../data/movies';
-import { formatDate, getStatus } from '../app/utils/dates';
+import { formatDate, getStatus } from '../utils/dates';
 import { fetchMovieDetails } from '../services/tmdb';
 
 const getMovie = (id) => movies.find((m) => m.id === id);
@@ -231,10 +231,19 @@ export default function Profile() {
 
           <View style={styles.memberBadge}>
             <Text style={styles.memberText}>
-              CINEMA MEMBER SINCE {user.memberSince}
+              {user.isStaff ? 'CINEMA STAFF' : 'CINEMA MEMBER'} SINCE {user.memberSince}
             </Text>
           </View>
         </View>
+
+        {user.isStaff && (
+          <Pressable
+            style={styles.backButton}
+            onPress={() => router.push('/staff')}
+          >
+            <Text style={styles.backText}>STAFF DASHBOARD</Text>
+          </Pressable>
+        )}
 
         <View style={styles.statsRow}>
           <View style={styles.statCard}>
