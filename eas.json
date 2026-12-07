@@ -2,13 +2,12 @@
   "cli": { "version": ">= 0.52.0" },
   "build": {
     "preview": {
-  "distribution": "internal",
-  "android": { "buildType": "apk" },
-  "env": {
-    "EXPO_PUBLIC_SUPABASE_URL": "https://YOUR-PROJECT-REF.supabase.co",
-    "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_xxxxxxxx"
-    },
-    "production": {}
+      "distribution": "internal",
+      "android": { "buildType": "apk" },
+      "env": {
+    "EXPO_PUBLIC_SUPABASE_URL": "https://fcfvlwxbdgqcttrflbbj.supabase.co",
+    "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_9CYmvO0BLOJKiF18iC6ElQ_wXbiWU0M"
+    }
   }
-  }
+}
 }
