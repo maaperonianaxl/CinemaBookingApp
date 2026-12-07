@@ -63,9 +63,9 @@ export default function Signup() {
       accessibilityLabel={visible ? `Hide ${label}` : `Show ${label}`}
     >
       {visible ? (
-        <EyeOff size={20} color={colors.textMuted} />
-      ) : (
         <Eye size={20} color={colors.textMuted} />
+      ) : (
+        <EyeOff size={20} color={colors.textMuted} />
       )}
     </Pressable>
   );

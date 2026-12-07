@@ -72,9 +72,9 @@ export default function Login() {
               accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
             >
               {showPassword ? (
-                <EyeOff size={20} color={colors.textMuted} />
-              ) : (
                 <Eye size={20} color={colors.textMuted} />
+              ) : (
+                <EyeOff size={20} color={colors.textMuted} />
               )}
             </Pressable>
           }
