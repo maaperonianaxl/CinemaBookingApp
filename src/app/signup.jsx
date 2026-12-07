@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Eye, EyeOff } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
-import AnimatedBackground from '../components/Animatedbackground';
+import AnimatedBackground from '../components/AnimatedBackground';
 import CustomButton from '../components/CustomButton';
 import InputField from '../components/InputField';
 import { useAuth } from '../context/AuthContext';
