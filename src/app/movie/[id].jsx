@@ -1,5 +1,4 @@
-
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import {
   ActivityIndicator, Alert, Image, Linking, Pressable,
   ScrollView, StyleSheet, Text, View,
@@ -9,7 +8,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft } from 'lucide-react-native';
 import CustomButton from '../../components/CustomButton';
 import { useTheme } from '../../context/ThemeContext';
-import { fetchMovieDetails, getMoviePoster } from '../../services/tmdb';
+import useMovieDetails from '../hooks/useMovieDetails';
+import { getMoviePoster } from '../../services/tmdb';
 
 export default function MovieDetails() {
   const router = useRouter();
@@ -19,96 +19,7 @@ export default function MovieDetails() {
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
   const movieId = Array.isArray(id) ? id[0] : id;
-  const tmdbId = movieId?.startsWith('tmdb-')
-    ? movieId.replace('tmdb-', '')
-    : null;
-
-  const [tmdbMovie, setTmdbMovie] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    let active = true;
-
-    if (!tmdbId) {
-      setError('Invalid TMDB movie ID.');
-      setLoading(false);
-
-      return () => {
-        active = false;
-      };
-    }
-
-    setLoading(true);
-    setError('');
-
-    fetchMovieDetails(tmdbId)
-      .then((data) => {
-        if (active) setTmdbMovie(data);
-      })
-      .catch((err) => {
-        console.error('Movie details error:', err);
-        if (active) {
-          setError('Unable to load movie details. Please try again.');
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [tmdbId]);
-
-  const movie = useMemo(() => {
-    if (!tmdbMovie) return null;
-
-    const officialTrailer = tmdbMovie.videos?.results?.find(
-      (video) =>
-        video.site === 'YouTube' &&
-        video.type === 'Trailer' &&
-        video.official
-    );
-
-    return {
-      id: movieId,
-      title: tmdbMovie.title,
-      image: getMoviePoster(tmdbMovie.poster_path)
-        ? { uri: getMoviePoster(tmdbMovie.poster_path) }
-        : null,
-      genres: tmdbMovie.genres?.map((g) => g.name) || [],
-      duration: tmdbMovie.runtime
-        ? `${tmdbMovie.runtime} min`
-        : 'N/A',
-      releaseDate: tmdbMovie.release_date || 'TBA',
-      synopsis: tmdbMovie.overview || 'No synopsis available.',
-      director: tmdbMovie.credits?.crew?.find(
-        (person) => person.job === 'Director'
-      )?.name || 'Not available',
-      cast: tmdbMovie.credits?.cast?.slice(0, 8).map(
-        (person) => person.name
-      ) || [],
-      trailerUrl: officialTrailer?.key
-        ? `https://www.youtube.com/watch?v=${officialTrailer.key}`
-        : null,
-    };
-  }, [tmdbMovie, movieId]);
-
-  const retryLoad = () => {
-    if (!tmdbId) return;
-
-    setError('');
-    setLoading(true);
-
-    fetchMovieDetails(tmdbId)
-      .then(setTmdbMovie)
-      .catch((err) => {
-        console.error('Movie details retry error:', err);
-        setError('Unable to load movie details. Please try again.');
-      })
-      .finally(() => setLoading(false));
-  };
+  const { movie, releaseDate, comingSoon, loading, error, retry } = useMovieDetails(movieId);
 
   if (loading) {
     return (
@@ -122,34 +33,30 @@ export default function MovieDetails() {
   if (!movie) {
     return (
       <View style={styles.notFound}>
-        <Text style={styles.notFoundText}>
-          {error || 'Movie not found.'}
-        </Text>
-
-        <CustomButton
-          title="BACK"
-          onPress={() => router.back()}
-        />
-
-        {error ? (
-          <CustomButton
-            title="RETRY"
-            variant="outline"
-            onPress={retryLoad}
-          />
-        ) : null}
+        <Text style={styles.notFoundText}>{error || 'Movie not found.'}</Text>
+        <CustomButton title="BACK" onPress={() => router.back()} />
+        {error ? <CustomButton title="RETRY" variant="outline" onPress={retry} /> : null}
       </View>
     );
   }
 
+  const poster = getMoviePoster(movie.poster_path);
+  const genres = movie.genres?.map((genre) => genre.name) || [];
+  const cast = movie.credits?.cast?.slice(0, 8).map((person) => person.name) || [];
+  const director =
+    movie.credits?.crew?.find((person) => person.job === 'Director')?.name || 'Not available';
+  const trailer = movie.videos?.results?.find(
+    (video) => video.site === 'YouTube' && video.type === 'Trailer' && video.official
+  );
+
   const openTrailer = async () => {
-    if (!movie.trailerUrl) {
+    if (!trailer?.key) {
       Alert.alert('Trailer', 'No official trailer is available.');
       return;
     }
 
     try {
-      await Linking.openURL(movie.trailerUrl);
+      await Linking.openURL(`https://www.youtube.com/watch?v=${trailer.key}`);
     } catch {
       Alert.alert('Trailer', 'Could not open the trailer link.');
     }
@@ -158,12 +65,8 @@ export default function MovieDetails() {
   return (
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.content}>
-        {movie.image ? (
-          <Image
-            source={movie.image}
-            style={styles.poster}
-            resizeMode="cover"
-          />
+        {poster ? (
+          <Image source={{ uri: poster }} style={styles.poster} resizeMode="cover" />
         ) : (
           <View style={styles.posterPlaceholder}>
             <Text style={styles.placeholderText}>No Poster Available</Text>
@@ -174,7 +77,7 @@ export default function MovieDetails() {
           <Text style={styles.title}>{movie.title}</Text>
 
           <View style={styles.genreRow}>
-            {movie.genres.map((genre) => (
+            {genres.map((genre) => (
               <View key={genre} style={styles.genreChip}>
                 <Text style={styles.genreChipText}>{genre}</Text>
               </View>
@@ -185,42 +88,36 @@ export default function MovieDetails() {
             <View style={styles.infoItem}>
               <Text style={styles.infoLabel}>DURATION</Text>
               <Text style={styles.infoValue}>
-                {movie.duration}
+                {movie.runtime ? `${movie.runtime} min` : 'N/A'}
               </Text>
             </View>
 
             <View style={styles.infoItem}>
-              <Text style={styles.infoLabel}>RELEASED</Text>
-              <Text style={styles.infoValue}>
-                {movie.releaseDate}
-              </Text>
+              <Text style={styles.infoLabel}>{comingSoon ? 'RELEASES' : 'RELEASED'}</Text>
+              <Text style={styles.infoValue}>{releaseDate || 'TBA'}</Text>
             </View>
           </View>
 
           <Text style={styles.sectionTitle}>SYNOPSIS</Text>
-          <Text style={styles.paragraph}>{movie.synopsis}</Text>
+          <Text style={styles.paragraph}>{movie.overview || 'No synopsis available.'}</Text>
 
           <Text style={styles.sectionTitle}>DIRECTOR</Text>
-          <Text style={styles.paragraph}>{movie.director}</Text>
+          <Text style={styles.paragraph}>{director}</Text>
 
           <Text style={styles.sectionTitle}>CAST</Text>
           <View style={styles.castRow}>
-            {movie.cast.map((name) => (
+            {cast.map((name) => (
               <View key={name} style={styles.castChip}>
                 <Text style={styles.castText}>{name}</Text>
               </View>
             ))}
           </View>
 
+          <CustomButton title="WATCH TRAILER" variant="outline" onPress={openTrailer} />
           <CustomButton
-            title="WATCH TRAILER"
-            variant="outline"
-            onPress={openTrailer}
-          />
-
-          <CustomButton
-            title="BOOK TICKETS"
-            onPress={() => router.push(`/showtimes/${movie.id}`)}
+            title={comingSoon ? 'COMING SOON' : 'BOOK TICKETS'}
+            disabled={comingSoon}
+            onPress={() => router.push(`/showtimes/${movieId}`)}
           />
         </View>
       </ScrollView>

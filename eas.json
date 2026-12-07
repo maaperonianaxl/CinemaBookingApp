@@ -5,9 +5,10 @@
       "distribution": "internal",
       "android": { "buildType": "apk" },
       "env": {
-    "EXPO_PUBLIC_SUPABASE_URL": "https://fcfvlwxbdgqcttrflbbj.supabase.co",
-    "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_9CYmvO0BLOJKiF18iC6ElQ_wXbiWU0M"
+        "EXPO_PUBLIC_SUPABASE_URL": "https://fcfvlwxbdgqcttrflbbj.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_9CYmvO0BLOJKiF18iC6ElQ_wXbiWU0M",
+        "EXPO_PUBLIC_TMDB_ACCESS_TOKEN": "eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiI2NTNjMDZjYTE1MzdlMTE4MjMzYmJhNDIyYjZjZDUzOCIsIm5iZiI6MTc5NjY0Mjc4MC45MzI5OTk4LCJzdWIiOiI2YjE2OTdkYzlmNzNiOGZlZjNkMTNiMmYiLCJzY29wZXMiOlsiYXBpX3JlYWQiXSwidmVyc2lvbiI6MX0.6z-F0Z08sOsxqECKD0O0L-pft-g6bpC2r5CClX8vyis"
+      }
     }
   }
-}
 }

@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -16,47 +15,29 @@ import { ArrowLeft } from 'lucide-react-native';
 import CustomButton from '../../components/CustomButton';
 import { useTheme } from '../../context/ThemeContext';
 import { showtimes } from '../../data/showtimes';
+import useMovieDetails from '../hooks/useMovieDetails';
+import { getMoviePoster } from '../../services/tmdb';
 import { getShowDates } from '../utils/dates';
-import {
-  getPhilippineDateTime,
-  hasShowtimePassed,
-} from '../utils/showtime';
-import { fetchMovieDetails, getMoviePoster } from '../../services/tmdb';
+import { getPhilippineDateTime, hasShowtimePassed } from '../utils/showtime';
 
 export default function Showtimes() {
   const router = useRouter();
   const { id } = useLocalSearchParams();
-  const movieId = Array.isArray(id) ? id[0] : id;
-
-  const tmdbId = movieId?.startsWith('tmdb-')
-    ? movieId.replace('tmdb-', '')
-    : null;
-
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
-  const [tmdbMovie, setTmdbMovie] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const movieId = Array.isArray(id) ? id[0] : id;
+  const { movie, loading, error } = useMovieDetails(movieId);
 
-  const [currentPH, setCurrentPH] = useState(
-    () => getPhilippineDateTime()
-  );
-
+  const [currentPH, setCurrentPH] = useState(getPhilippineDateTime);
   const dates = useMemo(() => getShowDates(7), []);
   const [selectedDate, setSelectedDate] = useState(dates[0].value);
   const [selectedTime, setSelectedTime] = useState('');
 
-  // Keep the Philippine clock updated.
+  // Keep the Philippine clock updated so past showtimes disappear.
   useEffect(() => {
-    const updateClock = () => {
-      setCurrentPH(getPhilippineDateTime());
-    };
-
-    updateClock();
-
+    const updateClock = () => setCurrentPH(getPhilippineDateTime());
     const interval = setInterval(updateClock, 30000);
-
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') updateClock();
     });
@@ -67,98 +48,32 @@ export default function Showtimes() {
     };
   }, []);
 
-  // Fetch movie information from TMDB.
-  useEffect(() => {
-    let active = true;
-
-    if (!tmdbId) {
-      setTmdbMovie(null);
-      setError('Invalid TMDB movie ID.');
-      setLoading(false);
-
-      return () => {
-        active = false;
-      };
-    }
-
-    setLoading(true);
-    setError('');
-    setTmdbMovie(null);
-
-    fetchMovieDetails(tmdbId)
-      .then((data) => {
-        if (active) setTmdbMovie(data);
-      })
-      .catch((err) => {
-        console.error('Showtime movie error:', err);
-        if (active) setError('Unable to load movie details.');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [tmdbId]);
-
-  const movie = useMemo(() => {
-    if (!tmdbMovie) return null;
-
-    const poster = getMoviePoster(tmdbMovie.poster_path);
-
-    return {
-      id: movieId,
-      title: tmdbMovie.title,
-      image: poster ? { uri: poster } : null,
-      genre: tmdbMovie.genres?.map((g) => g.name).join(', ') || 'N/A',
-      duration: tmdbMovie.runtime
-        ? `${tmdbMovie.runtime} min`
-        : 'N/A',
-    };
-  }, [tmdbMovie, movieId]);
-
   // Only show future showtimes.
   const availableShowtimes = useMemo(
-    () =>
-      showtimes.filter(
-        (time) => !hasShowtimePassed(selectedDate, time, currentPH)
-      ),
+    () => showtimes.filter((slot) => !hasShowtimePassed(selectedDate, slot, currentPH)),
     [selectedDate, currentPH]
   );
 
-  // Clear selected time if it has passed.
-  useEffect(() => {
-    if (selectedTime && !availableShowtimes.includes(selectedTime)) {
-      setSelectedTime('');
-    }
-  }, [availableShowtimes, selectedTime]);
+  // A selected time that has since passed counts as not selected.
+  const time = availableShowtimes.includes(selectedTime) ? selectedTime : '';
 
-  // Navigate to the seat-selection screen.
   const chooseSeats = () => {
-    if (!movie?.id || !selectedTime) return;
+    if (!time) return;
 
-    const latestTime = getPhilippineDateTime();
+    const latest = getPhilippineDateTime();
 
-    if (hasShowtimePassed(selectedDate, selectedTime, latestTime)) {
-      setCurrentPH(latestTime);
-      setSelectedTime('');
-
+    if (hasShowtimePassed(selectedDate, time, latest)) {
+      setCurrentPH(latest);
       Alert.alert(
         'Showtime Unavailable',
         'This showtime has already started or passed. Please choose another showtime.'
       );
-
       return;
     }
 
     router.navigate({
       pathname: '/seats/[id]',
-      params: {
-        id: movie.id,
-        date: selectedDate,
-        time: selectedTime,
-      },
+      params: { id: movieId, date: selectedDate, time },
     });
   };
 
@@ -174,36 +89,28 @@ export default function Showtimes() {
   if (!movie) {
     return (
       <View style={styles.notFound}>
-        <Text style={styles.notFoundText}>
-          {error || 'Movie not found.'}
-        </Text>
+        <Text style={styles.notFoundText}>{error || 'Movie not found.'}</Text>
         <CustomButton title="BACK" onPress={() => router.back()} />
       </View>
     );
   }
 
+  const poster = getMoviePoster(movie.poster_path);
+  const genre = movie.genres?.map((g) => g.name).join(', ') || 'N/A';
+  const duration = movie.runtime ? `${movie.runtime} min` : 'N/A';
+
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.content}
-    >
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <Pressable onPress={() => router.back()} style={styles.back}>
         <ArrowLeft color={colors.accent} size={25} />
       </Pressable>
 
       <Text style={styles.heading}>SELECT SHOWTIME</Text>
-
-      <Text style={styles.subtitle}>
-        Choose your date and time, then pick your seats.
-      </Text>
+      <Text style={styles.subtitle}>Choose your date and time, then pick your seats.</Text>
 
       <View style={styles.movieCard}>
-        {movie.image ? (
-          <Image
-            source={movie.image}
-            style={styles.poster}
-            resizeMode="cover"
-          />
+        {poster ? (
+          <Image source={{ uri: poster }} style={styles.poster} resizeMode="cover" />
         ) : (
           <View style={styles.posterPlaceholder}>
             <Text style={styles.details}>No poster available</Text>
@@ -212,8 +119,8 @@ export default function Showtimes() {
 
         <Text style={styles.movieLabel}>NOW BOOKING</Text>
         <Text style={styles.movieTitle}>{movie.title}</Text>
-        <Text style={styles.details}>{movie.genre}</Text>
-        <Text style={styles.details}>Duration: {movie.duration}</Text>
+        <Text style={styles.details}>{genre}</Text>
+        <Text style={styles.details}>Duration: {duration}</Text>
       </View>
 
       <Text style={styles.sectionTitle}>SELECT DATE</Text>
@@ -223,51 +130,35 @@ export default function Showtimes() {
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.dateContainer}
       >
-        {dates.map((date) => (
-          <Pressable
-            key={date.value}
-            style={[
-              styles.dateButton,
-              selectedDate === date.value && styles.selectedButton,
-            ]}
-            onPress={() => {
-              setSelectedDate(date.value);
-              setSelectedTime('');
-            }}
-          >
-            <Text
-              style={[
-                styles.buttonText,
-                selectedDate === date.value && styles.selectedText,
-              ]}
+        {dates.map((date) => {
+          const active = selectedDate === date.value;
+
+          return (
+            <Pressable
+              key={date.value}
+              style={[styles.dateButton, active && styles.selectedButton]}
+              onPress={() => {
+                setSelectedDate(date.value);
+                setSelectedTime('');
+              }}
             >
-              {date.label}
-            </Text>
-          </Pressable>
-        ))}
+              <Text style={[styles.buttonText, active && styles.selectedText]}>{date.label}</Text>
+            </Pressable>
+          );
+        })}
       </ScrollView>
 
       <Text style={styles.sectionTitle}>AVAILABLE SHOWTIMES</Text>
 
       {availableShowtimes.length > 0 ? (
         <View style={styles.timeContainer}>
-          {availableShowtimes.map((time) => (
+          {availableShowtimes.map((item) => (
             <Pressable
-              key={time}
-              style={[
-                styles.timeButton,
-                selectedTime === time && styles.selectedButton,
-              ]}
-              onPress={() => setSelectedTime(time)}
+              key={item}
+              style={[styles.timeButton, time === item && styles.selectedButton]}
+              onPress={() => setSelectedTime(item)}
             >
-              <Text
-                style={[
-                  styles.buttonText,
-                  selectedTime === time && styles.selectedText,
-                ]}
-              >
-                {time}
-              </Text>
+              <Text style={[styles.buttonText, time === item && styles.selectedText]}>{item}</Text>
             </Pressable>
           ))}
         </View>
@@ -277,11 +168,7 @@ export default function Showtimes() {
         </Text>
       )}
 
-      <CustomButton
-        title="CHOOSE SEATS"
-        onPress={chooseSeats}
-        disabled={!selectedTime}
-      />
+      <CustomButton title="CHOOSE SEATS" onPress={chooseSeats} disabled={!time} />
     </ScrollView>
   );
 }

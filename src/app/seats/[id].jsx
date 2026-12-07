@@ -1,4 +1,3 @@
-
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -11,11 +10,9 @@ import {
   View,
 } from 'react-native';
 import {
+  Gesture,
   GestureDetector,
   GestureHandlerRootView,
-  usePinchGesture,
-  usePanGesture,
-  useSimultaneousGestures,
 } from 'react-native-gesture-handler';
 import Animated, {
   useSharedValue,
@@ -26,6 +23,7 @@ import { ArrowLeft } from 'lucide-react-native';
 import CustomButton from '../../components/CustomButton';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
+import useMovieDetails from '../hooks/useMovieDetails';
 import {
   seatRows,
   seatsPerRow,
@@ -36,7 +34,6 @@ import {
   getPhilippineDateTime,
   hasShowtimePassed,
 } from '../utils/showtime';
-import { fetchMovieDetails } from '../../services/tmdb';
 
 const GAP = 6;
 const SEAT_GAP = 2;
@@ -66,7 +63,6 @@ export default function Seats() {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
-  const [tmdbTitle, setTmdbTitle] = useState('');
   const [taken, setTaken] = useState([]);
   const [selected, setSelected] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -94,30 +90,25 @@ export default function Seats() {
     ],
   }));
 
-  const pinchGesture = usePinchGesture({
-    onUpdate: (event) => {
-      zoom.value = Math.max(
-        MIN_ZOOM,
-        Math.min(MAX_ZOOM, zoom.value * event.scaleChange)
-      );
-    },
+  const pinchGesture = Gesture.Pinch().onChange((event) => {
+    zoom.value = Math.max(
+      MIN_ZOOM,
+      Math.min(MAX_ZOOM, zoom.value * event.scaleChange)
+    );
   });
 
-  const panGesture = usePanGesture({
-    minDistance: 1,
-    averageTouches: true,
-    onUpdate: (event) => {
+  const panGesture = Gesture.Pan()
+    .minDistance(1)
+    .averageTouches(true)
+    .onChange((event) => {
       panX.value += event.changeX;
       panY.value += event.changeY;
-    },
-  });
+    });
 
-  const combinedGesture = useSimultaneousGestures(
-    pinchGesture,
-    panGesture
-  );
+  const combinedGesture = Gesture.Simultaneous(pinchGesture, panGesture);
 
-  const movieTitle = tmdbTitle || 'TMDB Movie';
+  const { movie } = useMovieDetails(id);
+  const movieTitle = movie?.title || 'TMDB Movie';
 
   const seatSize = Math.max(
     16,
@@ -126,25 +117,6 @@ export default function Seats() {
 
   const groupWidth = (count) =>
     count * seatSize + (count - 1) * SEAT_GAP;
-
-  useEffect(() => {
-    if (!isTMDB) return;
-
-    let active = true;
-
-    fetchMovieDetails(id.replace('tmdb-', ''))
-      .then((movie) => {
-        if (active) setTmdbTitle(movie.title || 'TMDB Movie');
-      })
-      .catch((err) => {
-        console.error('TMDB seat screen error:', err);
-        if (active) setTmdbTitle('TMDB Movie');
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [id, isTMDB]);
 
   const loadSeats = async () => {
     setLoading(true);

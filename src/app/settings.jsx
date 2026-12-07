@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { ArrowLeft, Moon, Smartphone, Sun } from 'lucide-react-native';
 import CustomButton from '../components/CustomButton';
 import InputField from '../components/InputField';
+import PasswordInput from '../components/PasswordInput';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 
@@ -104,9 +105,9 @@ export default function SettingsScreen() {
         {/* Password */}
         <Text style={styles.sectionTitle}>CHANGE PASSWORD</Text>
         <View style={styles.card}>
-          <InputField label="Current password" value={currentPassword} onChangeText={setCurrentPassword} secureTextEntry placeholder="Current password" />
-          <InputField label="New password" value={newPassword} onChangeText={setNewPassword} secureTextEntry placeholder="At least 8 characters" />
-          <InputField label="Confirm new password" value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry placeholder="Repeat new password" />
+          <PasswordInput label="Current password" value={currentPassword} onChangeText={setCurrentPassword} placeholder="Current password" />
+          <PasswordInput label="New password" value={newPassword} onChangeText={setNewPassword} placeholder="At least 8 characters" />
+          <PasswordInput label="Confirm new password" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Repeat new password" />
           <CustomButton title="CHANGE PASSWORD" onPress={savePassword} loading={savingPassword} />
         </View>
       </ScrollView>

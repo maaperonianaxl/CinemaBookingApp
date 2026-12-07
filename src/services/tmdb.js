@@ -1,4 +1,3 @@
-
 const BASE = 'https://api.themoviedb.org/3';
 const IMAGE = 'https://image.tmdb.org/t/p/w500';
 const TOKEN = process.env.EXPO_PUBLIC_TMDB_ACCESS_TOKEN;
@@ -42,9 +41,11 @@ async function fetchMovies(endpoint, page) {
 export async function fetchMovieDetails(id) {
   if (detailsCache.has(id)) return detailsCache.get(id);
 
-  const promise = request(
-    `/movie/${id}?language=en-US&append_to_response=credits,videos`
-  );
+  // Details plus the Philippine release date (the same date the movie lists use)
+  const promise = Promise.all([
+    request(`/movie/${id}?language=en-US&append_to_response=credits,videos`),
+    getReleaseDate(Number(id)),
+  ]).then(([movie, phDate]) => ({ ...movie, ph_release_date: phDate }));
 
   detailsCache.set(id, promise);
 
