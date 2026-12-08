@@ -135,15 +135,17 @@ drop policy if exists "profiles: read own"   on public.profiles;
 drop policy if exists "profiles: update own" on public.profiles;
 drop policy if exists "bookings: read own"   on public.bookings;
 drop policy if exists "tickets: read own"    on public.tickets;
+drop policy if exists "bookings: read own or staff" on public.bookings;
+drop policy if exists "tickets: read own or staff" on public.tickets;
 
 create policy "profiles: read own" on public.profiles
   for select to authenticated using (auth.uid() = id);
 create policy "profiles: update own" on public.profiles
   for update to authenticated using (auth.uid() = id) with check (auth.uid() = id);
-create policy "bookings: read own" on public.bookings
-  for select to authenticated using (auth.uid() = user_id);
-create policy "tickets: read own" on public.tickets
-  for select to authenticated using (auth.uid() = user_id);
+create policy "bookings: read own or staff" on public.bookings
+  for select to authenticated using (auth.uid() = user_id or public.is_staff());
+create policy "tickets: read own or staff" on public.tickets
+  for select to authenticated using (auth.uid() = user_id or public.is_staff());
 -- No insert/delete policies on purpose: bookings are created and cancelled
 -- only through the functions below.
 

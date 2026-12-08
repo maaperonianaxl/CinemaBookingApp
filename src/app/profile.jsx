@@ -262,6 +262,15 @@ export default function Profile() {
           </View>
         </View>
 
+        {user.isStaff && (
+          <Pressable
+            style={styles.backButton}
+            onPress={() => router.push('/staff')}
+          >
+            <Text style={styles.backText}>STAFF DASHBOARD</Text>
+          </Pressable>
+        )}
+
         <View style={styles.statsRow}>
           <View style={styles.statCard}>
             <Ticket size={22} color={colors.accent} />

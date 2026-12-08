@@ -19,7 +19,7 @@ import { Check, ChevronDown, Clapperboard, User } from 'lucide-react-native';
 
 import FeaturedMovieCard from '../components/FeaturedMovieCard';
 import TMDBMovieCard from '../components/TMDBMovieCard';
-import { fetchMovieCategories } from '../services/tmdb';
+import { fetchMovieCategories, hasTMDBAccessToken } from '../services/tmdb';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 

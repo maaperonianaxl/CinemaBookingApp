@@ -35,7 +35,17 @@ export default function Login() {
     const result = await login(email, password);
     setLoading(false);
 
-    if (!result.ok) Alert.alert('Login Failed', result.error);
+    if (!result.ok) {
+  Alert.alert('Login Failed', result.error);
+  return;
+    }
+
+    // Redirect based on account type
+    if (result.isStaff) {
+      router.replace('/staff');
+    } else {
+      router.replace('/movies');
+    }
   };
 
   return (

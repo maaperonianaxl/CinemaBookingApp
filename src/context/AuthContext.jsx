@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import { supabase } from '../app/lib/supabase';
+import { supabase } from '../lib/supabase';
 
 const AuthContext = createContext(null);
 export const useAuth = () => useContext(AuthContext);
@@ -288,8 +288,10 @@ export function AuthProvider({ children }) {
         isStaff,
         isAdmin,
         loading,
-        myBookings: bookings,
-        myTickets: tickets,
+        myBookings: bookings.filter((booking) => booking.userId === user?.id),
+        myTickets: tickets.filter((ticket) => ticket.userId === user?.id),
+        staffBookings: user?.isStaff ? bookings : [],
+        staffTickets: user?.isStaff ? tickets : [],
         login,
         logout,
         startSignup,

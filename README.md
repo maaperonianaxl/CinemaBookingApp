@@ -7,11 +7,11 @@ TMDB. Accounts, bookings and seat availability live in a cloud database, so they
 ## Features
 
 - **Accounts:** sign up (with a demo OTP step), log in, log out, saved login session
-- **Movies (from TMDB):** Now Showing, Upcoming, Popular and Top Rated lists for the Philippines
-- **Search and filters:** search by title, synopsis or genre, or pick a genre from the dropdown
-- **Movie details:** poster, genres, duration, release date, synopsis, director, cast, trailer link
-- **Showtimes:** choose a real date (next 7 days) and a showtime. Showtimes that already started (Philippine time) are hidden
-- **Seat picker:** a 10 x 15 seat map (rows A-J) with three sections and aisles, pinch to zoom, drag to move, taken seats are disabled
+- **Staff:** staff dashboard for all bookings/tickets and reports; access to movie, showtime, seat, and own-account screens
+- **Movies:** now showing / upcoming lists, search, genre filters
+- **Movie details:** poster, synopsis, director, cast, release date, trailer link
+- **Showtimes:** choose a real date (next 7 days) and a showtime
+- **Seat picker:** an 8 x 8 seat grid, taken seats are disabled, up to 6 seats per booking
 - **No double booking:** the database refuses a seat that is already sold
 - **My bookings and tickets:** every booking has one ticket per seat with a ticket code
 - **Cancel booking:** cancel an upcoming booking and free its seats
@@ -69,11 +69,13 @@ Copy `.env.example` to `.env` and paste your three values:
 ```
 EXPO_PUBLIC_SUPABASE_URL=https://YOUR-PROJECT-REF.supabase.co
 EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_xxxxxxxx
-EXPO_PUBLIC_TMDB_ACCESS_TOKEN=your_tmdb_read_access_token
+EXPO_PUBLIC_TMDB_ACCESS_TOKEN=YOUR-TMDB-API-READ-ACCESS-TOKEN
 ```
 
-The Supabase publishable key is designed to be public. Never put a Supabase **secret** key in the app.
-Anything starting with `EXPO_PUBLIC_` is bundled into the app, so use the TMDB *read* token only.
+The publishable key is designed to be public. Never put a **secret** key in the app.
+The TMDB token is optional for the local booking catalogue but required for live TMDB movie sections.
+Get an API Read Access Token from your TMDB account settings. `EXPO_PUBLIC_` values are included in
+the app bundle, so use a backend proxy instead of embedding a secret in a production app.
 
 ### 4. Install and run
 
@@ -84,9 +86,30 @@ npx expo start -c
 
 Create your own account with **Sign up** (demo OTP code: `1234`).
 
+### Granting staff access
+
+Invite the staff member from **Supabase Dashboard > Authentication > Users**, then copy the new
+user ID. After running the updated `supabase/schema.sql`, grant staff access in the SQL Editor:
+
+```sql
+insert into private.staff_users (user_id)
+values ('<AUTH_USER_UUID>')
+on conflict (user_id) do nothing;
+
+update public.profiles
+set name = 'Chiikawa'
+where id = '<AUTH_USER_UUID>';
+```
+
+Staff membership is stored in a private table and cannot be changed through the app. Staff can
+read all bookings and tickets; they cannot edit another customer's profile or cancel their bookings.
+Sign out and back in after granting or removing staff access.
+
 ## Build the Android APK
 
-EAS does not read your local `.env`. Add the three values to the `preview` profile in `eas.json`:
+Add the Supabase values to the `preview` profile in `eas.json` (EAS does not read your local `.env`).
+Add `EXPO_PUBLIC_TMDB_ACCESS_TOKEN` there too if the APK needs live TMDB movie sections; remember
+that public-prefixed values are included in the app bundle.
 
 ```json
 {
@@ -129,10 +152,8 @@ src/
     seats/[id].jsx        seat picker
     profile.jsx           profile, bookings, tickets, cancel
     settings.jsx          edit profile, password, theme
-    lib/supabase.js       Supabase client
-    utils/dates.js        date helpers
-    utils/showtime.js     Philippine time and "has this showtime passed" helpers
-  components/             reusable UI (buttons, inputs, movie cards)
+    staff/                staff dashboard and reports
+  components/             reusable UI (buttons, inputs, cards)
   context/                AuthContext (Supabase), ThemeContext (dark/light)
   data/showtimes.js       showtimes and seat layout
   hooks/useMovieDetails.js  loads one movie from TMDB
@@ -200,7 +221,8 @@ This product uses the TMDB API but is not endorsed or certified by TMDB.
 | Problem | Fix |
 |---|---|
 | "Missing Supabase settings" | Create `.env` (see `.env.example`) and restart with `npx expo start -c` |
-| "TMDB access token is missing" or "Unable to load movies" | Add `EXPO_PUBLIC_TMDB_ACCESS_TOKEN` to `.env` (use the **Read Access Token**) and restart with `npx expo start -c` |
+| "Invalid path specified in request URL" | Set `EXPO_PUBLIC_SUPABASE_URL` to the project root (`https://YOUR-PROJECT-REF.supabase.co`), without `/rest/v1/`, then restart with `npx expo start -c` |
+| "TMDB access token is missing" | Add `EXPO_PUBLIC_TMDB_ACCESS_TOKEN` to `.env` from your TMDB API settings, then restart with `npx expo start -c` |
 | "Email confirmation is still ON" | Turn off **Confirm email** in Supabase Authentication settings |
 | Works in Expo but not in the APK | Add the three `env` values to the `preview` profile in `eas.json`, then build again |
 | Login works but no data loads | Run `supabase/schema.sql` again and check for SQL errors |
