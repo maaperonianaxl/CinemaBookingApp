@@ -1,11 +1,10 @@
-
-import { useRouter } from 'expo-router';
-import { Eye, EyeOff } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import AnimatedBackground from '../components/AnimatedBackground';
 import CustomButton from '../components/CustomButton';
 import InputField from '../components/InputField';
+import PasswordInput from '../components/PasswordInput';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 
@@ -19,7 +18,6 @@ export default function Login() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const handleLogin = async () => {
@@ -68,26 +66,11 @@ export default function Login() {
           keyboardType="email-address"
         />
 
-        <InputField
+        <PasswordInput
           label="Password"
           placeholder="Enter your password"
           value={password}
           onChangeText={setPassword}
-          secureTextEntry={!showPassword}
-          rightAccessory={
-            <Pressable
-              onPress={() => setShowPassword((previous) => !previous)}
-              hitSlop={10}
-              accessibilityRole="button"
-              accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
-            >
-              {showPassword ? (
-                <EyeOff size={20} color={colors.textMuted} />
-              ) : (
-                <Eye size={20} color={colors.textMuted} />
-              )}
-            </Pressable>
-          }
         />
 
         <CustomButton

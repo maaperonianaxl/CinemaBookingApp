@@ -29,15 +29,22 @@
       [
         "expo-splash-screen",
         {
-        "image": "./assets/images/android-icon-foreground.png",
-        "imageWidth": 300,
-        "resizeMode": "contain",
-        "backgroundColor": "#101113"
+          "image": "./assets/images/android-icon-foreground.png",
+          "imageWidth": 300,
+          "resizeMode": "contain",
+          "backgroundColor": "#101113"
         }
       ],
       "expo-image",
       "expo-web-browser",
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-font",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow $(PRODUCT_NAME) to use the camera to scan tickets."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

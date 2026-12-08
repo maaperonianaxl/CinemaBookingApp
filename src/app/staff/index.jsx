@@ -1,122 +1,93 @@
-
-import { useRouter } from 'expo-router';
-import {
-  BarChart3,
-  CalendarCheck,
-  ChevronRight,
-  Film,
-  Settings,
-  Ticket,
-  UserRound,
-  Users,
-} from 'lucide-react-native';
-import { useMemo } from 'react';
-import {
-  Image,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Alert, RefreshControl, ScrollView, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-import { useAuth } from '../../context/AuthContext';
+import CustomButton from '../../components/CustomButton';
+import InputField from '../../components/InputField';
+import ScreenHeader from '../../components/ScreenHeader';
+import ShowtimeRow from '../../components/ShowtimeRow';
+import StaffTicketCard from '../../components/StaffTicketCard';
+import TicketScanner from '../../components/TicketScanner';
 import { useTheme } from '../../context/ThemeContext';
-import { movies } from '../../data/movies';
-import { formatDate, getStatus } from '../../utils/dates';
+import { seatRows, seatsPerRow } from '../../data/showtimes';
+import { checkInTicket, findTicket, getTodayShowtimes } from '../../services/management';
+import { timeToMinutes } from '../utils/showtime';
 
-const getMovieTitle = (id) =>
-  movies.find((movie) => movie.id === id)?.title || id;
+const CAPACITY = seatRows.length * seatsPerRow;
 
-export default function StaffDashboard() {
-  const router = useRouter();
-
-  const { user, staffBookings, staffTickets } = useAuth();
+export default function StaffScreen() {
   const { colors } = useTheme();
-
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
-  if (!user?.isStaff) return null;
+  const [code, setCode] = useState('');
+  const [scanning, setScanning] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [checkingIn, setCheckingIn] = useState(false);
+  const [ticket, setTicket] = useState(null);
+  const [notFound, setNotFound] = useState(false);
+  const [today, setToday] = useState(null); // null while loading
+  const [refreshing, setRefreshing] = useState(false);
 
-  // Calculate dashboard statistics
-  const totalBookings = staffBookings.length;
+  const loadToday = async () => {
+    const result = await getTodayShowtimes();
 
-  const activeBookings = staffBookings.filter(
-    (booking) => booking.status === 'ACTIVE'
-  ).length;
+    if (!result.ok) {
+      Alert.alert('Error', result.error);
+      setToday([]);
+      return;
+    }
 
-  const cancelledBookings = staffBookings.filter(
-    (booking) => booking.status === 'CANCELLED'
-  ).length;
+    setToday([...result.data].sort((a, b) => timeToMinutes(a.show_time) - timeToMinutes(b.show_time)));
+  };
 
-  const totalTickets = staffTickets.length;
+  useEffect(() => {
+    loadToday();
+  }, []);
 
-  const totalCustomers = new Set(
-    staffBookings.map((booking) => booking.userId)
-  ).size;
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await loadToday();
+    setRefreshing(false);
+  };
 
-  const activeSeats = staffBookings
-    .filter((booking) => booking.status === 'ACTIVE')
-    .reduce((total, booking) => total + booking.seats.length, 0);
+  const search = async (value) => {
+    if (value.trim() === '') {
+      Alert.alert('Error', 'Please enter a ticket code.');
+      return;
+    }
 
-  const activePercentage = totalBookings
-    ? Math.round((activeBookings / totalBookings) * 100)
-    : 0;
+    setSearching(true);
+    const result = await findTicket(value);
+    setSearching(false);
 
-  // Dashboard statistic cards
-  const statistics = [
-    {
-      label: 'TOTAL BOOKINGS',
-      value: totalBookings,
-      icon: Ticket,
-    },
-    {
-      label: 'ACTIVE BOOKINGS',
-      value: activeBookings,
-      icon: CalendarCheck,
-    },
-    {
-      label: 'TICKETS ISSUED',
-      value: totalTickets,
-      icon: Ticket,
-    },
-    {
-      label: 'TOTAL CUSTOMERS',
-      value: totalCustomers,
-      icon: Users,
-    },
-  ];
+    if (!result.ok) {
+      Alert.alert('Error', result.error);
+      return;
+    }
 
-  // Existing screens only. More management screens come in Stage 2.
-  const quickActions = [
-    {
-      label: 'View Reports',
-      description: 'Booking and ticket statistics',
-      icon: BarChart3,
-      route: '/staff/reports',
-    },
-    {
-      label: 'Manage Movies',
-      description: 'Browse the movie listings',
-      icon: Film,
-      route: '/movies',
-    },
-    {
-      label: 'My Account',
-      description: 'View and edit your profile',
-      icon: UserRound,
-      route: '/profile',
-    },
-    {
-      label: 'Settings',
-      description: 'Manage account preferences',
-      icon: Settings,
-      route: '/settings',
-    },
-  ];
+    setTicket(result.data[0] ?? null);
+    setNotFound(result.data.length === 0);
+  };
 
-  const recentBookings = staffBookings.slice(0, 4);
+  const handleScan = (data) => {
+    setScanning(false);
+    setCode(data);
+    search(data);
+  };
+
+  const checkIn = async () => {
+    setCheckingIn(true);
+    const result = await checkInTicket(ticket.id);
+    setCheckingIn(false);
+
+    if (!result.ok) {
+      Alert.alert('Error', result.error);
+      return;
+    }
+
+    setTicket({ ...ticket, checked_in_at: new Date().toISOString() });
+    Alert.alert('Checked in', `Seat ${ticket.seat} is checked in.`);
+    loadToday();
+  };
 
   return (
     <SafeAreaView style={styles.container}>

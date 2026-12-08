@@ -1,11 +1,10 @@
-
 import { useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Eye, EyeOff } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import AnimatedBackground from '../components/AnimatedBackground';
 import CustomButton from '../components/CustomButton';
 import InputField from '../components/InputField';
+import PasswordInput from '../components/PasswordInput';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 
@@ -21,8 +20,6 @@ export default function Signup() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const handleSignup = () => {
     if (
@@ -55,21 +52,6 @@ export default function Signup() {
     router.push('/otp');
   };
 
-  const passwordToggle = (visible, setVisible, label) => (
-    <Pressable
-      onPress={() => setVisible((previous) => !previous)}
-      hitSlop={10}
-      accessibilityRole="button"
-      accessibilityLabel={visible ? `Hide ${label}` : `Show ${label}`}
-    >
-      {visible ? (
-        <EyeOff size={20} color={colors.textMuted} />
-      ) : (
-        <Eye size={20} color={colors.textMuted} />
-      )}
-    </Pressable>
-  );
-
   return (
     <View style={styles.container}>
       <AnimatedBackground />
@@ -93,30 +75,18 @@ export default function Signup() {
           keyboardType="email-address"
         />
 
-        <InputField
+        <PasswordInput
           label="Password"
           placeholder="Enter your password"
           value={password}
           onChangeText={setPassword}
-          secureTextEntry={!showPassword}
-          rightAccessory={passwordToggle(
-            showPassword,
-            setShowPassword,
-            'password'
-          )}
         />
 
-        <InputField
+        <PasswordInput
           label="Confirm Password"
           placeholder="Confirm your password"
           value={confirmPassword}
           onChangeText={setConfirmPassword}
-          secureTextEntry={!showConfirmPassword}
-          rightAccessory={passwordToggle(
-            showConfirmPassword,
-            setShowConfirmPassword,
-            'confirm password'
-          )}
         />
 
         <CustomButton title="SIGN UP" onPress={handleSignup} />

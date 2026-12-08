@@ -9,7 +9,7 @@ import { ThemeProvider, useTheme } from '../context/ThemeContext';
 SplashScreen.preventAutoHideAsync();
 
 function Navigator() {
-  const { user, loading } = useAuth();
+  const { user, loading, isStaff, isAdmin } = useAuth();
   const { mode, ready } = useTheme();
   const isReady = !loading && ready;
 

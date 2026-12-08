@@ -1,28 +1,15 @@
-
 import { useMemo } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../context/ThemeContext';
-import { getMoviePoster } from '../services/tmdb';
+import Poster from './Poster';
 
 export default function TMDBMovieCard({ movie, onPress }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
-  const posterUrl = getMoviePoster(movie.poster_path);
-
   return (
     <Pressable style={styles.card} onPress={onPress}>
-      {posterUrl ? (
-        <Image
-          source={{ uri: posterUrl }}
-          style={styles.poster}
-          resizeMode="cover"
-        />
-      ) : (
-        <View style={styles.placeholder}>
-          <Text style={styles.placeholderText}>No Poster</Text>
-        </View>
-      )}
+      <Poster path={movie.poster_path} style={styles.poster} />
 
       <View style={styles.info}>
         <Text style={styles.title} numberOfLines={2}>
@@ -53,16 +40,6 @@ const makeStyles = (c) =>
     poster: {
       width: '100%',
       height: 205,
-    },
-    placeholder: {
-      width: '100%',
-      height: 205,
-      backgroundColor: c.border,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    placeholderText: {
-      color: c.textMuted,
     },
     info: {
       padding: 10,

@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator, Alert, Image, Pressable, RefreshControl,
@@ -9,21 +8,45 @@ import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import {
   ArrowLeft, CalendarDays, Camera, Clock3, Film,
-  Settings, Ticket, User,
+  QrCode, Settings, Ticket, User,
 } from 'lucide-react-native';
+import TicketQrModal from '../components/TicketQrModal';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { movies } from '../data/movies';
-import { formatDate, getStatus } from '../utils/dates';
+import { formatDate, getStatus } from '../app/utils/dates';
 import { fetchMovieDetails } from '../services/tmdb';
 
-const getMovie = (id) => movies.find((m) => m.id === id);
-const isTMDBId = (id) => typeof id === 'string' && id.startsWith('tmdb-');
+// Titles retained only for historical bookings made with the old local IDs.
+const LEGACY_MOVIE_TITLES = {
+  '1': 'Spider-Man: Brand New Day',
+  '2': 'Resident Evil',
+  '3': 'Toy Story 5',
+  '4': 'The End of Oak Street',
+  '5': 'Forgotten Island',
+  '6': 'Backrooms',
+};
+
+const isTMDBId = (id) =>
+  typeof id === 'string' && id.startsWith('tmdb-');
+
+// Format membership date using the actual account creation date.
+const formatMemberSince = (value) => {
+  if (!value) return 'UNKNOWN';
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return 'UNKNOWN';
+
+  return date.toLocaleDateString('en-US', {
+    month: 'long',
+    year: 'numeric',
+  }).toUpperCase();
+};
 
 export default function Profile() {
   const router = useRouter();
   const {
-    user, myBookings, myTickets, logout,
+    user, isStaff, isAdmin, myBookings, myTickets, logout,
     updateProfile, cancelBooking, refresh,
   } = useAuth();
 
@@ -34,6 +57,7 @@ export default function Profile() {
   const [savingPhoto, setSavingPhoto] = useState(false);
   const [cancellingId, setCancellingId] = useState(null);
   const [tmdbTitles, setTmdbTitles] = useState({});
+  const [qrTicket, setQrTicket] = useState(null);
 
   // Collect TMDB IDs from bookings and tickets.
   const tmdbIds = useMemo(
@@ -77,10 +101,12 @@ export default function Profile() {
     };
   }, [tmdbIds]);
 
+  // Resolve current TMDB movies and previously booked local movies.
   const getMovieTitle = (id) =>
-    getMovie(id)?.title ||
     tmdbTitles[id] ||
-    (isTMDBId(id) ? 'Loading movie...' : 'Unknown movie');
+    (isTMDBId(id)
+      ? 'Loading movie...'
+      : LEGACY_MOVIE_TITLES[id] || 'Unknown movie');
 
   if (!user) return null;
 
@@ -231,7 +257,7 @@ export default function Profile() {
 
           <View style={styles.memberBadge}>
             <Text style={styles.memberText}>
-              {user.isStaff ? 'CINEMA STAFF' : 'CINEMA MEMBER'} SINCE {user.memberSince}
+              CINEMA MEMBER SINCE {formatMemberSince(user.memberSince)}
             </Text>
           </View>
         </View>
@@ -258,6 +284,17 @@ export default function Profile() {
             <Text style={styles.statLabel}>MOVIES</Text>
           </View>
         </View>
+
+        {isStaff && (
+          <Pressable style={styles.toolButton} onPress={() => router.push('/staff')}>
+            <Text style={styles.toolText}>STAFF: TICKET CHECK</Text>
+          </Pressable>
+        )}
+        {isAdmin && (
+          <Pressable style={styles.toolButton} onPress={() => router.push('/admin')}>
+            <Text style={styles.toolText}>ADMIN: USERS AND ROLES</Text>
+          </Pressable>
+        )}
 
         {/* Bookings */}
         <View style={styles.sectionHeader}>
@@ -369,8 +406,12 @@ export default function Profile() {
         )}
 
         {myTickets.map((ticket) => (
-          <View key={ticket.id} style={styles.ticketRow}>
-            <Ticket size={20} color={colors.accent} />
+          <Pressable
+            key={ticket.id}
+            style={styles.ticketRow}
+            onPress={() => setQrTicket(ticket)}
+          >
+            <QrCode size={20} color={colors.accent} />
 
             <View style={styles.movieInfo}>
               <Text style={styles.ticketTitle}>
@@ -379,10 +420,13 @@ export default function Profile() {
               <Text style={styles.detailText}>
                 Seat {ticket.seat}
               </Text>
+              {ticket.checkedInAt && (
+                <Text style={styles.usedBadge}>USED</Text>
+              )}
             </View>
 
             <Text style={styles.ticketCode}>{ticket.code}</Text>
-          </View>
+          </Pressable>
         ))}
 
         <Pressable
@@ -399,6 +443,14 @@ export default function Profile() {
           <Text style={styles.logoutText}>LOG OUT</Text>
         </Pressable>
       </ScrollView>
+
+      {qrTicket && (
+        <TicketQrModal
+          ticket={qrTicket}
+          title={getMovieTitle(qrTicket.movieId)}
+          onClose={() => setQrTicket(null)}
+        />
+      )}
     </SafeAreaView>
   );
 }
@@ -514,6 +566,13 @@ const makeStyles = (c) =>
       borderLeftColor: c.accent, borderRadius: 6,
       padding: 14, marginBottom: 10,
     },
+    usedBadge: {
+      alignSelf: 'flex-start', marginTop: 6,
+      backgroundColor: c.accentSoft, color: c.accent,
+      fontSize: 10, fontWeight: '900', letterSpacing: 1.5,
+      paddingVertical: 3, paddingHorizontal: 8, borderRadius: 4,
+      overflow: 'hidden',
+    },
     ticketTitle: {
       color: c.text, fontSize: 14,
       fontWeight: 'bold', marginBottom: 3,
@@ -521,6 +580,14 @@ const makeStyles = (c) =>
     ticketCode: {
       color: c.accent, fontSize: 11,
       fontWeight: '900', letterSpacing: 1,
+    },
+    toolButton: {
+      backgroundColor: c.accent, borderRadius: 6,
+      padding: 14, marginBottom: 10, alignItems: 'center',
+    },
+    toolText: {
+      color: c.onAccent, fontSize: 12,
+      fontWeight: 'bold', letterSpacing: 1.5,
     },
     backButton: {
       borderWidth: 1, borderColor: c.border,

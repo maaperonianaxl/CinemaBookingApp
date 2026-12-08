@@ -1,8 +1,8 @@
 # Movie Masters
 
-A cinema booking mobile app built with **Expo (React Native)**, **Expo Router** and **Supabase**.
-Browse movies, read details, pick your own seats and manage your tickets. Accounts, bookings and seat
-availability live in a cloud database, so they are shared across devices.
+A cinema booking mobile app built with **Expo (React Native)**, **Expo Router**, **Supabase** and the **TMDB API**.
+Browse real, current movies, read details, pick your own seats and manage your tickets. Movies come from
+TMDB. Accounts, bookings and seat availability live in a cloud database, so they are shared across devices.
 
 ## Features
 
@@ -23,9 +23,11 @@ availability live in a cloud database, so they are shared across devices.
 
 | Area | Tool |
 |---|---|
-| App | Expo SDK 54, React Native, Expo Router (file-based routing) |
+| App | Expo SDK 57, React Native 0.86, React 19, Expo Router (file-based routing) |
+| Movie data | TMDB API (movies, details, cast, trailers, posters) |
 | Backend | Supabase (Auth + Postgres + Row Level Security + SQL functions) |
 | Icons | lucide-react-native |
+| Seat map gestures | react-native-gesture-handler, react-native-reanimated |
 | Local storage | AsyncStorage (login session, theme) |
 | Builds | EAS Build (Android APK) |
 
@@ -40,7 +42,7 @@ Movies -> Profile -> Settings
 Signed-out screens (`index`, `login`, `signup`, `otp`) and signed-in screens are separated with
 Expo Router **protected routes** (`Stack.Protected`), so the app moves automatically after login or logout.
 
-Dynamic routes (`[id]`): `movie/[id]`, `showtimes/[id]`, `seats/[id]`.
+Dynamic routes (`[id]`): `movie/[id]`, `showtimes/[id]`, `seats/[id]`. The id looks like `tmdb-550`.
 
 ## Getting started
 
@@ -54,9 +56,15 @@ Dynamic routes (`[id]`): `movie/[id]`, `showtimes/[id]`, `seats/[id]`.
    - the **Project URL**
    - the **Publishable key** (starts with `sb_publishable_`)
 
-### 2. Configure the app
+### 2. Get a TMDB token
 
-Copy `.env.example` to `.env` and paste your two values:
+1. Create a free account at https://www.themoviedb.org
+2. Open **Settings > API** and request an API key
+3. Copy the **API Read Access Token** (the long one, not the short API key)
+
+### 3. Configure the app
+
+Copy `.env.example` to `.env` and paste your three values:
 
 ```
 EXPO_PUBLIC_SUPABASE_URL=https://YOUR-PROJECT-REF.supabase.co
@@ -69,12 +77,10 @@ The TMDB token is optional for the local booking catalogue but required for live
 Get an API Read Access Token from your TMDB account settings. `EXPO_PUBLIC_` values are included in
 the app bundle, so use a backend proxy instead of embedding a secret in a production app.
 
-### 3. Install and run
+### 4. Install and run
 
 ```
 npm install
-npx expo install @supabase/supabase-js react-native-url-polyfill @react-native-async-storage/async-storage expo-image-picker expo-splash-screen expo-status-bar react-native-svg react-native-safe-area-context
-npm install lucide-react-native
 npx expo start -c
 ```
 
@@ -113,12 +119,15 @@ that public-prefixed values are included in the app bundle.
       "android": { "buildType": "apk" },
       "env": {
         "EXPO_PUBLIC_SUPABASE_URL": "https://YOUR-PROJECT-REF.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_xxxxxxxx"
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_xxxxxxxx",
+        "EXPO_PUBLIC_TMDB_ACCESS_TOKEN": "your_tmdb_read_access_token"
       }
     }
   }
 }
 ```
+
+If the repository is public, set these with `eas env:create` instead of writing them in `eas.json`.
 
 Then run:
 
@@ -130,14 +139,14 @@ eas build -p android --profile preview
 ## Project structure
 
 ```
-assets/images/            posters and app icons
+assets/images/            app icons
 supabase/schema.sql       database tables, security rules and functions
 src/
   app/                    screens (Expo Router)
     _layout.jsx           providers, splash screen, protected routes
     index.jsx             welcome
     login.jsx  signup.jsx  otp.jsx
-    movies.jsx            movie list, search, genre filter
+    movies.jsx            movie lists, search, genre filter
     movie/[id].jsx        movie details
     showtimes/[id].jsx    date and time
     seats/[id].jsx        seat picker
@@ -146,9 +155,9 @@ src/
     staff/                staff dashboard and reports
   components/             reusable UI (buttons, inputs, cards)
   context/                AuthContext (Supabase), ThemeContext (dark/light)
-  data/                   movies, upcoming movies, showtimes and seat layout
-  lib/supabase.js         Supabase client
-  utils/dates.js          date helpers
+  data/showtimes.js       showtimes and seat layout
+  hooks/useMovieDetails.js  loads one movie from TMDB
+  services/tmdb.js        TMDB API calls with caching
 ```
 
 ## Database design
@@ -164,17 +173,19 @@ src/
 - **`cancel_booking()`** deletes the booking's tickets (freeing the seats) and marks it `CANCELLED`.
 - **`taken_seats()`** returns the taken seats of a showtime so every user sees the same seat map.
 
-The movie catalogue (`src/data/`) is kept as local dummy data with the poster images bundled in the app.
+Movies are not stored in the database. A booking only keeps the TMDB movie id (for example `tmdb-550`),
+and the title is loaded from TMDB when needed. Bookings made with the old local ids (`1` to `6`) still show
+their titles.
 
 ## Requirements checklist
 
 | Requirement | Where |
 |---|---|
 | Expo Router setup | `src/app/_layout.jsx`, file-based routes, protected routes |
-| Dummy data folder and files | `src/data/movies.js`, `upcomingMovies.js`, `showtimes.js` |
+| Data files | `src/data/showtimes.js` (showtimes, seat layout), `src/services/tmdb.js` (movie data) |
 | Dynamic route `[id]` | `movie/[id]`, `showtimes/[id]`, `seats/[id]` |
-| Navigation between screens | `router.push`, `replace`, `back`, `dismissAll` |
-| Display of dynamic data | movie details, seat map, bookings and tickets from Supabase |
+| Navigation between screens | `router.push`, `replace`, `back`, `navigate`, `dismissAll` |
+| Display of dynamic data | movies and details from TMDB, seat map, bookings and tickets from Supabase |
 
 ## Screenshots
 
@@ -195,9 +206,15 @@ Add your screenshots to `docs/screenshots/` using these names (see `docs/DEMO_SC
 ## Notes and limitations
 
 - The OTP step is a demo (`1234`), no real message is sent.
+- Movie lists need an internet connection. They are cached for 5 minutes.
 - Profile photos are stored as small compressed images inside the `profiles` table. A larger app would use Supabase Storage.
-- Showtimes are the same for every movie and every day (dummy data). The seat map is per movie, date and time.
+- Showtimes are the same for every movie and every day. The seat map is per movie, date and time.
+- There is no limit on seats per booking (the database accepts 1 to 150).
 - No payment step.
+
+## Credits
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 ## Troubleshooting
 
@@ -207,6 +224,6 @@ Add your screenshots to `docs/screenshots/` using these names (see `docs/DEMO_SC
 | "Invalid path specified in request URL" | Set `EXPO_PUBLIC_SUPABASE_URL` to the project root (`https://YOUR-PROJECT-REF.supabase.co`), without `/rest/v1/`, then restart with `npx expo start -c` |
 | "TMDB access token is missing" | Add `EXPO_PUBLIC_TMDB_ACCESS_TOKEN` to `.env` from your TMDB API settings, then restart with `npx expo start -c` |
 | "Email confirmation is still ON" | Turn off **Confirm email** in Supabase Authentication settings |
-| Works in Expo but not in the APK | Add the two `env` values to the `preview` profile in `eas.json` |
+| Works in Expo but not in the APK | Add the three `env` values to the `preview` profile in `eas.json`, then build again |
 | Login works but no data loads | Run `supabase/schema.sql` again and check for SQL errors |
 | "Unable to resolve ..." in the cloud build | File names are case-sensitive on the build server. Match the letter case exactly |

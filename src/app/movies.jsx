@@ -1,18 +1,27 @@
-
 import { useEffect, useMemo, useState } from 'react';
 import {
-  AppState, Image, Pressable, ScrollView, StyleSheet,
-  Text, TextInput, View, ActivityIndicator, Modal,
+  ActivityIndicator,
+  Alert,
+  AppState,
+  Image,
+  Modal,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { User, ChevronDown, Check } from 'lucide-react-native';
+import { Check, ChevronDown, Clapperboard, User } from 'lucide-react-native';
 
-import MovieCard from '../components/MovieCard';
+import FeaturedMovieCard from '../components/FeaturedMovieCard';
 import TMDBMovieCard from '../components/TMDBMovieCard';
 import { fetchMovieCategories, hasTMDBAccessToken } from '../services/tmdb';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { movies } from '../data/movies';
 
 const GENRES = {
   28: 'Action', 12: 'Adventure', 16: 'Animation', 35: 'Comedy',
@@ -26,14 +35,18 @@ const GENRE_IDS = Object.fromEntries(
   Object.entries(GENRES).map(([id, name]) => [name, Number(id)])
 );
 
+const GENRE_NAMES = ['All', ...Object.values(GENRES).sort()];
+
 const normalize = (value) => String(value || '').trim().toLowerCase();
 
-const todayPH = () => new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Asia/Manila',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-}).format(new Date());
+// Today's date in the Philippines, as 'YYYY-MM-DD'
+const todayPH = () =>
+  new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Manila',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
 
 const daysAgo = (date, days) => {
   const result = new Date(`${date}T00:00:00Z`);
@@ -41,64 +54,55 @@ const daysAgo = (date, days) => {
   return result.toISOString().slice(0, 10);
 };
 
-const localGenres = (genre = '') =>
-  genre.split('/').map((name) =>
-    name.trim().toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase())
-  ).filter(Boolean);
-
 const matchesGenre = (movie, genre) =>
-  genre === 'All' ||
-  movie.genre_ids?.includes(GENRE_IDS[genre]) ||
-  localGenres(movie.genre).includes(genre);
+  genre === 'All' || movie.genre_ids?.includes(GENRE_IDS[genre]);
 
-const matchesSearch = (movie, search) =>
-  !search || [movie.title, movie.overview, movie.genre]
-    .some((value) => normalize(value).includes(search));
+const matchesSearch = (movie, search) => {
+  if (!search) return true;
+
+  const genreNames = (movie.genre_ids || []).map((id) => GENRES[id]);
+
+  return [movie.title, movie.overview, ...genreNames].some((value) =>
+    normalize(value).includes(search)
+  );
+};
 
 export default function Movies() {
   const router = useRouter();
+  const { width } = useWindowDimensions();
   const { user } = useAuth();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
   const [search, setSearch] = useState('');
   const [selectedGenre, setSelectedGenre] = useState('All');
-  const [genreDropdownVisible, setGenreDropdownVisible] = useState(false);
+  const [genreModalVisible, setGenreModalVisible] = useState(false);
   const [today, setToday] = useState(todayPH());
   const [categories, setCategories] = useState({
     popular: [], nowPlaying: [], upcoming: [], topRated: [],
   });
-  const [loadingMovies, setLoadingMovies] = useState(true);
-  const [apiError, setApiError] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState(null);
 
+  // Load movies now and again whenever the app comes back to the foreground.
+  // A newer request makes older ones ignore their result.
   useEffect(() => {
-    let mounted = true;
-    let requestId = 0;
+    let latest = 0;
 
     const loadMovies = async () => {
-      const id = ++requestId;
-
-      if (!hasTMDBAccessToken) {
-        setApiError(
-          'Live movie listings need a TMDB API Read Access Token. Add EXPO_PUBLIC_TMDB_ACCESS_TOKEN to .env and restart Expo.'
-        );
-        setLoadingMovies(false);
-        return;
-      }
-
-      setLoadingMovies(true);
-      setApiError(null);
+      const request = ++latest;
+      setLoading(true);
+      setError(null);
 
       try {
         const data = await fetchMovieCategories();
-        if (mounted && id === requestId) setCategories(data);
-      } catch (error) {
-        console.error('Failed to fetch TMDB movies:', error);
-        if (mounted && id === requestId) {
-          setApiError('Unable to load movies. Please try again later.');
-        }
+        if (request === latest) setCategories(data);
+      } catch (err) {
+        console.error('Failed to fetch TMDB movies:', err);
+        if (request === latest) setError('Unable to load movies. Please try again later.');
       } finally {
-        if (mounted && id === requestId) setLoadingMovies(false);
+        if (request === latest) setLoading(false);
       }
     };
 
@@ -112,95 +116,115 @@ export default function Movies() {
     });
 
     return () => {
-      mounted = false;
-      requestId++;
+      latest++;
       subscription.remove();
     };
   }, []);
 
-  const genres = useMemo(() => [
-    'All',
-    ...new Set([
-      ...Object.values(GENRES),
-      ...movies.flatMap((movie) => localGenres(movie.genre)),
-    ]),
-  ].filter((genre) => genre !== 'TV Movie')
-    .sort((a, b) => a === 'All' ? -1 : b === 'All' ? 1 : a.localeCompare(b)),
-  []);
+  // Pull down to reload. Skips the cache and keeps the current lists if it fails.
+  const onRefresh = async () => {
+    setRefreshing(true);
 
+    try {
+      setCategories(await fetchMovieCategories({ force: true }));
+      setToday(todayPH());
+      setError(null);
+    } catch (err) {
+      console.error('Failed to refresh TMDB movies:', err);
+      Alert.alert('Error', 'Unable to reload movies. Please try again.');
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  // Typing a genre name in the search box acts like picking that genre
   const normalizedSearch = normalize(search);
-  const searchGenre = genres.find(
+  const searchGenre = GENRE_NAMES.find(
     (genre) => genre !== 'All' && genre.toLowerCase() === normalizedSearch
   );
   const activeGenre = searchGenre || selectedGenre;
   const cutoffDate = daysAgo(today, 30);
 
-  const filteredCategories = useMemo(() => {
-    const filter = (list) => list.filter((movie) =>
-      matchesGenre(movie, activeGenre) &&
-      matchesSearch(movie, normalizedSearch)
-    );
-
-    const released = (list) => list.filter((movie) =>
-      movie.ph_release_date && movie.ph_release_date <= today
-    );
+  const lists = useMemo(() => {
+    // Movies without a poster are left out so the lists never show empty cards
+    const show = (list) =>
+      list.filter(
+        (movie) =>
+          movie.poster_path &&
+          matchesGenre(movie, activeGenre) &&
+          matchesSearch(movie, normalizedSearch)
+      );
+    const released = (list) =>
+      list.filter((movie) => movie.release_date && movie.release_date <= today);
 
     return {
-      nowPlaying: filter(categories.nowPlaying.filter((movie) =>
-        movie.ph_release_date >= cutoffDate &&
-        movie.ph_release_date <= today
-      )),
-      upcoming: filter(categories.upcoming.filter((movie) =>
-        movie.ph_release_date > today
-      )),
-      popular: filter(released(categories.popular)),
-      topRated: filter(released(categories.topRated)),
-      booking: filter(movies),
+      nowPlaying: show(
+        categories.nowPlaying.filter(
+          (movie) => movie.ph_release_date >= cutoffDate && movie.ph_release_date <= today
+        )
+      ),
+      upcoming: show(categories.upcoming.filter((movie) => movie.ph_release_date > today)),
+      popular: show(released(categories.popular)),
+      topRated: show(released(categories.topRated)),
     };
   }, [categories, activeGenre, normalizedSearch, today, cutoffDate]);
 
+  const openMovie = (movie) => router.push(`/movie/tmdb-${movie.id}`);
 
-const renderTMDBSection = (title, list, bookable = false) => (
-  <View style={styles.section}>
-    <Text style={styles.sectionTitle}>{title}</Text>
-    {loadingMovies ? (
-      <ActivityIndicator color={colors.accent} size="large" />
-    ) : apiError ? (
-      <Text style={styles.emptyText}>{apiError}</Text>
-    ) : list.length ? (
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.movieRow}>
-        {list.map((movie) => (
-          <TMDBMovieCard
-            key={movie.id}
-            movie={movie}
-            onPress={bookable
-              ? () => router.push(`/movie/tmdb-${movie.id}`)
-              : undefined}
-          />
-        ))}
-      </ScrollView>
-    ) : (
-      <Text style={styles.emptyText}>No movies found.</Text>
-    )}
-  </View>
-);
+  // Shows the loading spinner, the error, or the content
+  const renderContent = (list, content) => {
+    if (loading) return <ActivityIndicator color={colors.accent} size="large" style={styles.spinner} />;
+    if (error) return <Text style={styles.emptyText}>{error}</Text>;
+    if (!list.length) return <Text style={styles.emptyText}>No movies found.</Text>;
+    return content;
+  };
 
+  const renderRow = (title, list) => (
+    <View style={styles.section}>
+      <Text style={styles.sectionTitle}>{title}</Text>
+
+      {renderContent(
+        list,
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.movieRow}
+        >
+          {list.map((movie) => (
+            <TMDBMovieCard key={movie.id} movie={movie} onPress={() => openMovie(movie)} />
+          ))}
+        </ScrollView>
+      )}
+    </View>
+  );
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={onRefresh}
+          tintColor={colors.accent}
+          colors={[colors.accent]}
+        />
+      }
+    >
       <View style={styles.header}>
         <View>
           <Text style={styles.logo}>CINEMA</Text>
           <Text style={styles.headerSubtitle}>YOUR MOVIE DESTINATION</Text>
         </View>
-        <Pressable style={styles.profileButton}
-          onPress={() => router.push('/profile')}>
-          {user?.avatar
-            ? <Image source={{ uri: user.avatar }} style={styles.profileImage} />
-            : <User size={20} color={colors.accent} />}
+
+        <Pressable style={styles.profileButton} onPress={() => router.push('/profile')}>
+          {user?.avatar ? (
+            <Image source={{ uri: user.avatar }} style={styles.profileImage} />
+          ) : (
+            <User size={20} color={colors.accent} />
+          )}
         </Pressable>
       </View>
 
@@ -215,146 +239,220 @@ const renderTMDBSection = (title, list, bookable = false) => (
         </Text>
       </View>
 
-      <TextInput style={styles.searchInput}
+      <TextInput
+        style={styles.searchInput}
         placeholder="Search movies or genres..."
         placeholderTextColor={colors.textDim}
-        value={search} onChangeText={setSearch} />
+        value={search}
+        onChangeText={setSearch}
+      />
 
       <View style={styles.genreContainer}>
         <Text style={styles.filterLabel}>BROWSE BY GENRE</Text>
-        <Pressable style={styles.genreDropdown}
-          onPress={() => setGenreDropdownVisible(true)}>
-          <Text style={styles.genreDropdownText}>
-            {searchGenre || selectedGenre}
-          </Text>
+
+        <Pressable style={styles.genreDropdown} onPress={() => setGenreModalVisible(true)}>
+          <Text style={styles.genreDropdownText}>{activeGenre}</Text>
           <ChevronDown size={20} color={colors.accent} />
         </Pressable>
       </View>
 
-      <Modal visible={genreDropdownVisible} transparent animationType="fade"
-        onRequestClose={() => setGenreDropdownVisible(false)}>
-        <Pressable style={styles.modalOverlay}
-          onPress={() => setGenreDropdownVisible(false)}>
+      <Modal
+        visible={genreModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setGenreModalVisible(false)}
+      >
+        <Pressable style={styles.modalOverlay} onPress={() => setGenreModalVisible(false)}>
           <Pressable style={styles.dropdownModal} onPress={() => {}}>
             <Text style={styles.modalTitle}>SELECT GENRE</Text>
+
             <ScrollView style={styles.genreList}>
-              {genres.map((genre) => (
-                <Pressable key={genre} style={styles.genreOption}
-                  onPress={() => {
-                    setSelectedGenre(genre);
-                    setSearch('');
-                    setGenreDropdownVisible(false);
-                  }}>
-                  <Text style={[
-                    styles.genreOptionText,
-                    selectedGenre === genre && styles.selectedGenreText,
-                  ]}>{genre}</Text>
-                  {selectedGenre === genre &&
-                    <Check size={18} color={colors.accent} />}
-                </Pressable>
-              ))}
+              {GENRE_NAMES.map((genre) => {
+                const selected = selectedGenre === genre;
+
+                return (
+                  <Pressable
+                    key={genre}
+                    style={styles.genreOption}
+                    onPress={() => {
+                      setSelectedGenre(genre);
+                      setSearch('');
+                      setGenreModalVisible(false);
+                    }}
+                  >
+                    <Text style={[styles.genreOptionText, selected && styles.selectedGenreText]}>
+                      {genre}
+                    </Text>
+                    {selected && <Check size={18} color={colors.accent} />}
+                  </Pressable>
+                );
+              })}
             </ScrollView>
           </Pressable>
         </Pressable>
       </Modal>
 
-{renderTMDBSection('NOW SHOWING', filteredCategories.nowPlaying, true)}
-      <View style={styles.bookingSection}>
-        <Text style={styles.sectionTitle}>AVAILABLE FOR BOOKING</Text>
-        <Text style={styles.sectionDescription}>
-          Choose a movie from our booking catalogue.
-        </Text>
-        {filteredCategories.booking.length ? (
-<View style={styles.bookingList}>
-  {filteredCategories.booking.map((movie) => (
-    <MovieCard
-      key={movie.id}
-      movie={movie}
-      onPress={() => router.push(`/movie/${movie.id}`)}
-    />
-  ))}
-</View>
-        ) : (
-          <Text style={styles.emptyText}>No bookable movies found.</Text>
+      <View style={styles.featuredSection}>
+        <View style={styles.featuredHeadingRow}>
+          <Clapperboard size={21} color={colors.accent} />
+          <Text style={styles.featuredTitle}>NOW SHOWING</Text>
+        </View>
+        <Text style={styles.featuredSubtitle}>CURRENTLY PLAYING IN CINEMAS</Text>
+
+        {renderContent(
+          lists.nowPlaying,
+          <View style={styles.featuredGrid}>
+            {lists.nowPlaying.map((movie) => (
+              <FeaturedMovieCard
+                key={movie.id}
+                movie={movie}
+                width={(width - 40 - 12) / 2}
+                onPress={() => openMovie(movie)}
+              />
+            ))}
+          </View>
         )}
       </View>
 
-      {renderTMDBSection('UPCOMING MOVIES', filteredCategories.upcoming)}
-      {renderTMDBSection('POPULAR MOVIES', filteredCategories.popular)}
-      {renderTMDBSection('TOP RATED MOVIES', filteredCategories.topRated)}
+      <View style={styles.divider} />
+
+      {renderRow('UPCOMING MOVIES', lists.upcoming)}
+      {renderRow('POPULAR MOVIES', lists.popular)}
+      {renderRow('TOP RATED MOVIES', lists.topRated)}
     </ScrollView>
   );
 }
 
-const makeStyles = (c) => StyleSheet.create({
-  container: { flex: 1, backgroundColor: c.bg },
-  content: { padding: 20, paddingBottom: 45 },
-  header: {
-    flexDirection: 'row', justifyContent: 'space-between',
-    alignItems: 'center', marginTop: 35, marginBottom: 25,
-  },
-  logo: { fontSize: 29, fontWeight: '900', color: c.accent, letterSpacing: 3 },
-  headerSubtitle: { color: c.textMuted, fontSize: 9, letterSpacing: 2, marginTop: 4 },
-  profileButton: {
-    width: 44, height: 44, borderRadius: 22, backgroundColor: c.card,
-    borderWidth: 1, borderColor: c.accent, alignItems: 'center',
-    justifyContent: 'center', overflow: 'hidden',
-  },
-  profileImage: { width: '100%', height: '100%' },
-  welcome: { marginBottom: 20 },
-  welcomeTitle: {
-    color: c.text, fontSize: 20, fontWeight: '900',
-    letterSpacing: 0.5, marginBottom: 7,
-  },
-  welcomeSubtitle: { color: c.textMuted, fontSize: 13, lineHeight: 20 },
-  searchInput: {
-    backgroundColor: c.card, borderWidth: 1, borderColor: c.border,
-    borderRadius: 8, padding: 15, color: c.text, fontSize: 14, marginBottom: 22,
-  },
-  genreContainer: { marginBottom: 12 },
-  filterLabel: {
-    color: c.textMuted, fontSize: 11, fontWeight: '700',
-    letterSpacing: 1.5, marginBottom: 9,
-  },
-  genreDropdown: {
-    backgroundColor: c.card, borderWidth: 1, borderColor: c.borderStrong,
-    borderRadius: 8, paddingHorizontal: 15, paddingVertical: 14,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-  },
-  genreDropdownText: { color: c.text, fontSize: 14, fontWeight: '600' },
-  modalOverlay: {
-    flex: 1, backgroundColor: 'rgba(0,0,0,0.65)',
-    justifyContent: 'center', padding: 25,
-  },
-  dropdownModal: {
-    backgroundColor: c.card, borderRadius: 12, padding: 18,
-    maxHeight: '75%', borderWidth: 1, borderColor: c.border,
-  },
-  modalTitle: {
-    color: c.accent, fontSize: 16, fontWeight: '900',
-    letterSpacing: 2, marginBottom: 12,
-  },
-  genreList: { maxHeight: 400 },
-  genreOption: {
-    minHeight: 48, borderBottomWidth: 1, borderBottomColor: c.border,
-    flexDirection: 'row', alignItems: 'center',
-    justifyContent: 'space-between', paddingHorizontal: 8,
-  },
-  genreOptionText: { color: c.text, fontSize: 14 },
-  selectedGenreText: { color: c.accent, fontWeight: 'bold' },
-  section: { marginTop: 28 },
-  sectionTitle: {
-    color: c.accent, fontSize: 18, fontWeight: '900',
-    letterSpacing: 1.5, marginBottom: 8,
-  },
-  sectionDescription: { color: c.textMuted, fontSize: 12, marginBottom: 15 },
-  movieRow: { paddingTop: 8, paddingBottom: 5 },
-  bookingSection: { marginTop: 30 },
-bookingList: {
-  flexDirection: 'row',
-  flexWrap: 'wrap',
-  justifyContent: 'space-between',
-  marginTop: 8,
-},
-  emptyText: { color: c.textMuted, textAlign: 'center', padding: 20 },
-});
+const makeStyles = (c) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: c.bg },
+    content: { padding: 20, paddingBottom: 45 },
+    header: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginTop: 35,
+      marginBottom: 25,
+    },
+    logo: { fontSize: 29, fontWeight: '900', color: c.accent, letterSpacing: 3 },
+    headerSubtitle: { color: c.textMuted, fontSize: 9, letterSpacing: 2, marginTop: 4 },
+    profileButton: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: c.card,
+      borderWidth: 1,
+      borderColor: c.accent,
+      alignItems: 'center',
+      justifyContent: 'center',
+      overflow: 'hidden',
+    },
+    profileImage: { width: '100%', height: '100%' },
+    welcome: { marginBottom: 20 },
+    welcomeTitle: {
+      color: c.text,
+      fontSize: 20,
+      fontWeight: '900',
+      letterSpacing: 0.5,
+      marginBottom: 7,
+    },
+    welcomeSubtitle: { color: c.textMuted, fontSize: 13, lineHeight: 20 },
+    searchInput: {
+      backgroundColor: c.card,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 8,
+      padding: 15,
+      color: c.text,
+      fontSize: 14,
+      marginBottom: 22,
+    },
+
+    // Genre dropdown
+    genreContainer: { marginBottom: 12 },
+    filterLabel: {
+      color: c.textMuted,
+      fontSize: 11,
+      fontWeight: '700',
+      letterSpacing: 1.5,
+      marginBottom: 9,
+    },
+    genreDropdown: {
+      backgroundColor: c.card,
+      borderWidth: 1,
+      borderColor: c.borderStrong,
+      borderRadius: 8,
+      paddingHorizontal: 15,
+      paddingVertical: 14,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    genreDropdownText: { color: c.text, fontSize: 14, fontWeight: '600' },
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: 'rgba(0,0,0,0.65)',
+      justifyContent: 'center',
+      padding: 25,
+    },
+    dropdownModal: {
+      backgroundColor: c.card,
+      borderRadius: 12,
+      padding: 18,
+      maxHeight: '75%',
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    modalTitle: {
+      color: c.accent,
+      fontSize: 16,
+      fontWeight: '900',
+      letterSpacing: 2,
+      marginBottom: 12,
+    },
+    genreList: { maxHeight: 400 },
+    genreOption: {
+      minHeight: 48,
+      borderBottomWidth: 1,
+      borderBottomColor: c.border,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 8,
+    },
+    genreOptionText: { color: c.text, fontSize: 14 },
+    selectedGenreText: { color: c.accent, fontWeight: 'bold' },
+
+    // Now Showing
+    featuredSection: { marginTop: 25 },
+    featuredHeadingRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    featuredTitle: { color: c.accent, fontSize: 19, fontWeight: '900', letterSpacing: 1.5 },
+    featuredSubtitle: {
+      color: c.textDim,
+      fontSize: 9,
+      fontWeight: '700',
+      letterSpacing: 1.5,
+      marginTop: 5,
+      marginBottom: 14,
+    },
+    featuredGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'space-between',
+      rowGap: 13,
+    },
+
+    // Horizontal rows
+    divider: { height: 1, backgroundColor: c.border, marginTop: 32, marginBottom: 18 },
+    section: { marginTop: 28 },
+    sectionTitle: {
+      color: c.accent,
+      fontSize: 18,
+      fontWeight: '900',
+      letterSpacing: 1.5,
+      marginBottom: 8,
+    },
+    movieRow: { paddingTop: 8, paddingBottom: 5 },
+    spinner: { marginVertical: 35 },
+    emptyText: { color: c.textMuted, textAlign: 'center', padding: 20 },
+  });
