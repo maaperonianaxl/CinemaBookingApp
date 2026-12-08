@@ -9,7 +9,7 @@ import { ThemeProvider, useTheme } from '../context/ThemeContext';
 SplashScreen.preventAutoHideAsync();
 
 function Navigator() {
-  const { user, loading } = useAuth();
+  const { user, loading, isStaff, isAdmin } = useAuth();
   const { mode, ready } = useTheme();
   const isReady = !loading && ready;
 
@@ -31,6 +31,16 @@ function Navigator() {
           <Stack.Screen name="seats/[id]" />
           <Stack.Screen name="profile" />
           <Stack.Screen name="settings" />
+        </Stack.Protected>
+
+        {/* Staff screens (staff and admin) */}
+        <Stack.Protected guard={isStaff}>
+          <Stack.Screen name="staff/index" />
+        </Stack.Protected>
+
+        {/* Admin screens (admin only) */}
+        <Stack.Protected guard={isAdmin}>
+          <Stack.Screen name="admin/index" />
         </Stack.Protected>
 
         {/* Signed-out screens */}

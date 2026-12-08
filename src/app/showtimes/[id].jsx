@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   AppState,
-  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,10 +12,10 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft } from 'lucide-react-native';
 import CustomButton from '../../components/CustomButton';
+import Poster from '../../components/Poster';
 import { useTheme } from '../../context/ThemeContext';
 import { showtimes } from '../../data/showtimes';
 import useMovieDetails from '../hooks/useMovieDetails';
-import { getMoviePoster } from '../../services/tmdb';
 import { getShowDates } from '../utils/dates';
 import { getPhilippineDateTime, hasShowtimePassed } from '../utils/showtime';
 
@@ -27,7 +26,7 @@ export default function Showtimes() {
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
   const movieId = Array.isArray(id) ? id[0] : id;
-  const { movie, loading, error } = useMovieDetails(movieId);
+  const { movie, comingSoon, loading, error } = useMovieDetails(movieId);
 
   const [currentPH, setCurrentPH] = useState(getPhilippineDateTime);
   const dates = useMemo(() => getShowDates(7), []);
@@ -95,7 +94,17 @@ export default function Showtimes() {
     );
   }
 
-  const poster = getMoviePoster(movie.poster_path);
+  if (comingSoon) {
+    return (
+      <View style={styles.notFound}>
+        <Text style={styles.notFoundText}>
+          This movie is coming soon. Booking opens on its release date.
+        </Text>
+        <CustomButton title="BACK" onPress={() => router.back()} />
+      </View>
+    );
+  }
+
   const genre = movie.genres?.map((g) => g.name).join(', ') || 'N/A';
   const duration = movie.runtime ? `${movie.runtime} min` : 'N/A';
 
@@ -109,13 +118,7 @@ export default function Showtimes() {
       <Text style={styles.subtitle}>Choose your date and time, then pick your seats.</Text>
 
       <View style={styles.movieCard}>
-        {poster ? (
-          <Image source={{ uri: poster }} style={styles.poster} resizeMode="cover" />
-        ) : (
-          <View style={styles.posterPlaceholder}>
-            <Text style={styles.details}>No poster available</Text>
-          </View>
-        )}
+        <Poster path={movie.poster_path} style={styles.poster} />
 
         <Text style={styles.movieLabel}>NOW BOOKING</Text>
         <Text style={styles.movieTitle}>{movie.title}</Text>
@@ -210,14 +213,6 @@ const makeStyles = (c) =>
       width: '100%',
       height: 200,
       borderRadius: 6,
-      marginBottom: 14,
-    },
-    posterPlaceholder: {
-      width: '100%',
-      height: 200,
-      backgroundColor: c.border,
-      alignItems: 'center',
-      justifyContent: 'center',
       marginBottom: 14,
     },
     movieLabel: {

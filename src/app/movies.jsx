@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   AppState,
   Image,
   Modal,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -80,6 +82,7 @@ export default function Movies() {
     popular: [], nowPlaying: [], upcoming: [], topRated: [],
   });
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
 
   // Load movies now and again whenever the app comes back to the foreground.
@@ -118,6 +121,22 @@ export default function Movies() {
     };
   }, []);
 
+  // Pull down to reload. Skips the cache and keeps the current lists if it fails.
+  const onRefresh = async () => {
+    setRefreshing(true);
+
+    try {
+      setCategories(await fetchMovieCategories({ force: true }));
+      setToday(todayPH());
+      setError(null);
+    } catch (err) {
+      console.error('Failed to refresh TMDB movies:', err);
+      Alert.alert('Error', 'Unable to reload movies. Please try again.');
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   // Typing a genre name in the search box acts like picking that genre
   const normalizedSearch = normalize(search);
   const searchGenre = GENRE_NAMES.find(
@@ -127,12 +146,16 @@ export default function Movies() {
   const cutoffDate = daysAgo(today, 30);
 
   const lists = useMemo(() => {
+    // Movies without a poster are left out so the lists never show empty cards
     const show = (list) =>
       list.filter(
-        (movie) => matchesGenre(movie, activeGenre) && matchesSearch(movie, normalizedSearch)
+        (movie) =>
+          movie.poster_path &&
+          matchesGenre(movie, activeGenre) &&
+          matchesSearch(movie, normalizedSearch)
       );
     const released = (list) =>
-      list.filter((movie) => movie.ph_release_date && movie.ph_release_date <= today);
+      list.filter((movie) => movie.release_date && movie.release_date <= today);
 
     return {
       nowPlaying: show(
@@ -181,6 +204,14 @@ export default function Movies() {
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={onRefresh}
+          tintColor={colors.accent}
+          colors={[colors.accent]}
+        />
+      }
     >
       <View style={styles.header}>
         <View>

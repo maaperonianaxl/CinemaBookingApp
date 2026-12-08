@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator, Alert, Image, Pressable, RefreshControl,
@@ -9,8 +8,9 @@ import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import {
   ArrowLeft, CalendarDays, Camera, Clock3, Film,
-  Settings, Ticket, User,
+  QrCode, Settings, Ticket, User,
 } from 'lucide-react-native';
+import TicketQrModal from '../components/TicketQrModal';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { formatDate, getStatus } from '../app/utils/dates';
@@ -46,7 +46,7 @@ const formatMemberSince = (value) => {
 export default function Profile() {
   const router = useRouter();
   const {
-    user, myBookings, myTickets, logout,
+    user, isStaff, isAdmin, myBookings, myTickets, logout,
     updateProfile, cancelBooking, refresh,
   } = useAuth();
 
@@ -57,6 +57,7 @@ export default function Profile() {
   const [savingPhoto, setSavingPhoto] = useState(false);
   const [cancellingId, setCancellingId] = useState(null);
   const [tmdbTitles, setTmdbTitles] = useState({});
+  const [qrTicket, setQrTicket] = useState(null);
 
   // Collect TMDB IDs from bookings and tickets.
   const tmdbIds = useMemo(
@@ -275,6 +276,17 @@ export default function Profile() {
           </View>
         </View>
 
+        {isStaff && (
+          <Pressable style={styles.toolButton} onPress={() => router.push('/staff')}>
+            <Text style={styles.toolText}>STAFF: TICKET CHECK</Text>
+          </Pressable>
+        )}
+        {isAdmin && (
+          <Pressable style={styles.toolButton} onPress={() => router.push('/admin')}>
+            <Text style={styles.toolText}>ADMIN: USERS AND ROLES</Text>
+          </Pressable>
+        )}
+
         {/* Bookings */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>MY BOOKINGS</Text>
@@ -385,8 +397,12 @@ export default function Profile() {
         )}
 
         {myTickets.map((ticket) => (
-          <View key={ticket.id} style={styles.ticketRow}>
-            <Ticket size={20} color={colors.accent} />
+          <Pressable
+            key={ticket.id}
+            style={styles.ticketRow}
+            onPress={() => setQrTicket(ticket)}
+          >
+            <QrCode size={20} color={colors.accent} />
 
             <View style={styles.movieInfo}>
               <Text style={styles.ticketTitle}>
@@ -395,10 +411,13 @@ export default function Profile() {
               <Text style={styles.detailText}>
                 Seat {ticket.seat}
               </Text>
+              {ticket.checkedInAt && (
+                <Text style={styles.usedBadge}>USED</Text>
+              )}
             </View>
 
             <Text style={styles.ticketCode}>{ticket.code}</Text>
-          </View>
+          </Pressable>
         ))}
 
         <Pressable
@@ -415,6 +434,14 @@ export default function Profile() {
           <Text style={styles.logoutText}>LOG OUT</Text>
         </Pressable>
       </ScrollView>
+
+      {qrTicket && (
+        <TicketQrModal
+          ticket={qrTicket}
+          title={getMovieTitle(qrTicket.movieId)}
+          onClose={() => setQrTicket(null)}
+        />
+      )}
     </SafeAreaView>
   );
 }
@@ -530,6 +557,13 @@ const makeStyles = (c) =>
       borderLeftColor: c.accent, borderRadius: 6,
       padding: 14, marginBottom: 10,
     },
+    usedBadge: {
+      alignSelf: 'flex-start', marginTop: 6,
+      backgroundColor: c.accentSoft, color: c.accent,
+      fontSize: 10, fontWeight: '900', letterSpacing: 1.5,
+      paddingVertical: 3, paddingHorizontal: 8, borderRadius: 4,
+      overflow: 'hidden',
+    },
     ticketTitle: {
       color: c.text, fontSize: 14,
       fontWeight: 'bold', marginBottom: 3,
@@ -537,6 +571,14 @@ const makeStyles = (c) =>
     ticketCode: {
       color: c.accent, fontSize: 11,
       fontWeight: '900', letterSpacing: 1,
+    },
+    toolButton: {
+      backgroundColor: c.accent, borderRadius: 6,
+      padding: 14, marginBottom: 10, alignItems: 'center',
+    },
+    toolText: {
+      color: c.onAccent, fontSize: 12,
+      fontWeight: 'bold', letterSpacing: 1.5,
     },
     backButton: {
       borderWidth: 1, borderColor: c.border,

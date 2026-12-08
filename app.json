@@ -38,7 +38,13 @@
       "expo-image",
       "expo-web-browser",
       "expo-status-bar",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow $(PRODUCT_NAME) to use the camera to scan tickets."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

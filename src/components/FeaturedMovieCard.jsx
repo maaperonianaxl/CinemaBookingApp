@@ -1,25 +1,17 @@
 import { useMemo } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Clapperboard, Star } from 'lucide-react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Star } from 'lucide-react-native';
 import { useTheme } from '../context/ThemeContext';
-import { getMoviePoster } from '../services/tmdb';
+import Poster from './Poster';
 
 export default function FeaturedMovieCard({ movie, width, onPress }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const poster = getMoviePoster(movie.poster_path);
 
   return (
     <Pressable style={[styles.card, { width }]} onPress={onPress}>
       <View style={styles.posterWrap}>
-        {poster ? (
-          <Image source={{ uri: poster }} style={styles.poster} resizeMode="cover" />
-        ) : (
-          <View style={styles.posterFallback}>
-            <Clapperboard size={32} color={colors.textDim} />
-            <Text style={styles.fallbackText}>NO POSTER</Text>
-          </View>
-        )}
+        <Poster path={movie.poster_path} style={styles.poster} />
 
         <View style={styles.badge}>
           <View style={styles.liveDot} />
@@ -72,18 +64,6 @@ const makeStyles = (c) =>
       backgroundColor: c.card,
     },
     poster: { width: '100%', height: '100%' },
-    posterFallback: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 8,
-    },
-    fallbackText: {
-      color: c.textDim,
-      fontSize: 9,
-      fontWeight: '700',
-      letterSpacing: 1,
-    },
     badge: {
       position: 'absolute',
       top: 8,

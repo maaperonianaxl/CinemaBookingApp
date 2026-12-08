@@ -1,15 +1,15 @@
 import { useMemo } from 'react';
 import {
-  ActivityIndicator, Alert, Image, Linking, Pressable,
+  ActivityIndicator, Alert, Linking, Pressable,
   ScrollView, StyleSheet, Text, View,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft } from 'lucide-react-native';
 import CustomButton from '../../components/CustomButton';
+import Poster from '../../components/Poster';
 import { useTheme } from '../../context/ThemeContext';
 import useMovieDetails from '../hooks/useMovieDetails';
-import { getMoviePoster } from '../../services/tmdb';
 
 export default function MovieDetails() {
   const router = useRouter();
@@ -40,7 +40,6 @@ export default function MovieDetails() {
     );
   }
 
-  const poster = getMoviePoster(movie.poster_path);
   const genres = movie.genres?.map((genre) => genre.name) || [];
   const cast = movie.credits?.cast?.slice(0, 8).map((person) => person.name) || [];
   const director =
@@ -65,13 +64,7 @@ export default function MovieDetails() {
   return (
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.content}>
-        {poster ? (
-          <Image source={{ uri: poster }} style={styles.poster} resizeMode="cover" />
-        ) : (
-          <View style={styles.posterPlaceholder}>
-            <Text style={styles.placeholderText}>No Poster Available</Text>
-          </View>
-        )}
+        <Poster path={movie.poster_path} style={styles.poster} />
 
         <View style={styles.body}>
           <Text style={styles.title}>{movie.title}</Text>
@@ -136,11 +129,6 @@ const makeStyles = (c) => StyleSheet.create({
   container: { flex: 1, backgroundColor: c.bg },
   content: { paddingBottom: 40 },
   poster: { width: '100%', height: 400 },
-  posterPlaceholder: {
-    width: '100%', height: 400, backgroundColor: c.card,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  placeholderText: { color: c.textMuted },
   backButton: {
     position: 'absolute', left: 16, width: 40, height: 40,
     borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.55)',

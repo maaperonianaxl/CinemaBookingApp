@@ -13,6 +13,8 @@ export default function useMovieDetails(movieId) {
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    setMovie(null);
+
     if (!tmdbId) {
       setError('Invalid TMDB movie ID.');
       setLoading(false);
